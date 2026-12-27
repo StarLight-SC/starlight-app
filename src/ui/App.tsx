@@ -217,7 +217,7 @@ export function App() {
       commodityGuid: event.commodityGuid ?? null,
       commodityName: commodityNames[event.commodityGuid ?? ""]?.trim() || event.commodityName || null,
       scu: event.scu,
-      amountUec: event.amountUec,
+      amountUec: event.amountUec === null ? null : Math.round(event.amountUec),
       location: event.location ?? event.terminalId ?? null,
       verified: event.verified === true,
       gameVersion: metadata.gameVersion ?? metadata.game_version ?? null
@@ -280,6 +280,7 @@ export function App() {
   const benefit = sales - purchases;
   const categoryLabels: Record<string, string> = { commerce: "COMERCIO", terrestrial_mining: "MINERÍA TERRESTRE", space_mining: "MINERÍA ESPACIAL", salvaging: "SALVAMENTO" };
   const format = (value: number | null) => value === null ? "—" : new Intl.NumberFormat("de-DE", { useGrouping: true, maximumFractionDigits: 2 }).format(value);
+  const formatUec = (value: number | null) => value === null ? "—" : new Intl.NumberFormat("de-DE", { useGrouping: true, maximumFractionDigits: 0 }).format(Math.round(value));
   const formatTimestamp = (value: string | null) => {
     if (!value) return "—";
     const normalized = value.includes("T") ? value : value.replace(" ", "T") + ":00Z";
@@ -369,10 +370,10 @@ export function App() {
       <section className="dashboard-summary">
         <div className="summary-item"><label>VERSIÓN DEL JUEGO</label><strong>{metadata.gameVersion ?? "—"}</strong></div>
         <div className="summary-item"><label>USUARIO</label><strong>{metadata.username ?? "—"}</strong></div>
-        <div className="summary-item"><label>COMPRAS</label><strong className="red">{format(purchases)} <small>UEC</small></strong></div>
-        <div className="summary-item"><label>VENTAS</label><strong className="green">{format(sales)} <small>UEC</small></strong></div>
-        <div className="summary-item"><label>BENEFICIO</label><strong className={benefit >= 0 ? "green" : "red"}>{format(benefit)} <small>UEC</small></strong></div>
-        <div className="summary-item"><label>SALDO ACTUAL</label><strong>{balance === null ? "—" : format(balance)} <small>UEC</small></strong></div>
+        <div className="summary-item"><label>COMPRAS</label><strong className="red">{formatUec(purchases)} <small>UEC</small></strong></div>
+        <div className="summary-item"><label>VENTAS</label><strong className="green">{formatUec(sales)} <small>UEC</small></strong></div>
+        <div className="summary-item"><label>BENEFICIO</label><strong className={benefit >= 0 ? "green" : "red"}>{formatUec(benefit)} <small>UEC</small></strong></div>
+        <div className="summary-item"><label>SALDO ACTUAL</label><strong>{formatUec(balance)} <small>UEC</small></strong></div>
       </section>
       {section === "dashboard" && <section className="intro"><span className="eyebrow">CENTRO DE ACTIVIDAD</span><h2>Actividad reciente</h2><p>Todas las transacciones detectadas en Game.log. Clasifica cada registro desde el desplegable solo si quieres compartirlo en una actividad.</p></section>}
       {section !== "dashboard" && <section className="intro section-intro"><span className="eyebrow">ACTIVIDAD CLASIFICADA</span><h2>{navItems.find(item => item.value === section)?.label}</h2><p>Registros asignados a esta actividad.</p></section>}
@@ -401,7 +402,7 @@ export function App() {
             <td className="center-column"><span className={event.kind === "buy" ? "tag buy" : "tag sell"}>{event.kind === "buy" ? "COMPRA" : "VENTA"}</span></td>
             <td className="center-column">{event.location ?? event.terminalId ?? "—"}</td>
             <td className="commodity-cell center-column">{event.commodityGuid ? <>{commodityNames[event.commodityGuid]?.trim() || event.commodityName || "Mercancía desconocida"}<small className="guid-subline" title={event.commodityGuid}>{event.commodityGuid.slice(0, 8)}</small></> : "—"}</td>
-            <td className="numeric-column">{format(event.scu)} <small>SCU</small></td><td className="numeric-column">{event.scu && event.amountUec !== null ? format(event.amountUec / event.scu) : "—"} <small>UEC</small></td><td className="numeric-column">{format(event.amountUec)} <small>UEC</small></td>
+            <td className="numeric-column">{format(event.scu)} <small>SCU</small></td><td className="numeric-column">{event.scu && event.amountUec !== null ? formatUec(event.amountUec / event.scu) : "—"} <small>UEC</small></td><td className="numeric-column">{formatUec(event.amountUec)} <small>UEC</small></td>
             {section === "dashboard" && <td><select className="category-select" aria-label={`Clasificar transacción ${event.timestamp ?? event.id}`} value={event.activityCategory ?? "sin_clasificar"} onChange={eventTarget => updateCategory(event.id, eventTarget.target.value as ActivityCategory)}><option value="sin_clasificar">Sin clasificar</option>{CATEGORIES.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}</select></td>}{currentImportSession && <td>{importableEvents.some(candidate => candidate.id === event.id) ? <input type="checkbox" aria-label={`Importar transacción ${event.timestamp ?? event.id}`} checked={Boolean(importSelection[event.id])} onChange={change => setImportSelection(current => ({...current,[event.id]:change.target.checked}))}/> : "—"}</td>}
           </tr>)}</tbody></table>
           {visibleEvents.length > 0 && <div className="pagination" aria-label="Paginación del historial"><span>{(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, visibleEvents.length)} de {visibleEvents.length}</span><div><button disabled={currentPage === 1} onClick={() => setCurrentPage(page => Math.max(1, page - 1))}>Anterior</button><strong>Página {currentPage} de {totalPages}</strong><button disabled={currentPage === totalPages} onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))}>Siguiente</button></div></div>}

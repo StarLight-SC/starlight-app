@@ -349,7 +349,7 @@ export function App() {
         <div className="companion-import-heading"><div><span className="eyebrow">SOLICITUD WEB</span><h3>IMPORTAR A {categoryLabels[companionImportSessions[0].activity_type as keyof typeof categoryLabels] ?? "ACTIVIDAD"}</h3><p>Selecciona las transacciones de los últimos 7 días que quieres compartir.</p></div><span className="companion-import-count">{companionImportSessions.length} PENDIENTE{companionImportSessions.length===1?"":"S"}</span></div>
         <div className="companion-import-list">
           {sourceEvents.slice(0,200).map(event => <label key={event.id} className="companion-import-row">
-            <input type="checkbox" checked={Boolean(importSelection[event.id])} onChange={change => setImportSelection(current => ({...current,[event.id]:change}))}/>
+            <input type="checkbox" checked={Boolean(importSelection[event.id])} onChange={change => setImportSelection(current => ({...current,[event.id]:change.target.checked}))}/>
             <span className={event.kind==="buy"?"buy":"sell"}>{event.kind==="buy"?"COMPRA":"VENTA"}</span>
             <span className="companion-import-name">{commodityNames[event.commodityGuid ?? ""]?.trim() || event.commodityName || "Mercancía desconocida"}</span>
             <span>{format(event.scu)} SCU</span>
@@ -385,7 +385,7 @@ export function App() {
           {visibleEvents.length === 0 && <div className="empty">{section === "dashboard" ? "Todavía no hay transacciones detectadas. Se mostrarán aquí al recuperar el historial o detectar nuevas operaciones." : "Todavía no hay registros clasificados en esta actividad."}</div>}
         </div>
       </section>
-      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.16 <span>·</span> PROCESAMIENTO LOCAL</footer>
+      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.17 <span>·</span> PROCESAMIENTO LOCAL</footer>
     </>}
   </main>;
 }

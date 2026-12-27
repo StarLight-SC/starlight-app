@@ -536,6 +536,13 @@ struct CompanionPendingResponse {
 
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct CompanionUploadReceipt {
+    id: String,
+    count: usize,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct CompanionImportedRecord {
     id: String,
     timestamp: Option<String>,
@@ -623,6 +630,26 @@ async fn get_companion_pending_imports() -> Result<Vec<CompanionPendingSession>,
 }
 
 #[tauri::command]
+async fn upload_companion_activity(activity_type: String, records: Vec<CompanionImportedRecord>) -> Result<CompanionUploadReceipt, String> {
+    if !["commerce", "terrestrial_mining", "space_mining", "salvaging"].contains(&activity_type.as_str()) {
+        return Err("Selecciona una actividad válida antes de subir el registro.".to_string());
+    }
+    if records.is_empty() || records.len() > 200 {
+        return Err("Selecciona entre 1 y 200 registros válidos.".to_string());
+    }
+    let token = stored_companion_token().ok_or_else(|| "Starlight App no está vinculada.".to_string())?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build().map_err(|error| error.to_string())?;
+    let response = client.post(format!("{COMPANION_API_BASE}/api/companion/activity-uploads"))
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "activityType": activity_type, "records": records }))
+        .send().await.map_err(|error| format!("No se pudo enviar el registro a Starlight Corporation: {error}"))?;
+    if !response.status().is_success() { return Err(companion_error(response).await); }
+    response.json::<CompanionUploadReceipt>().await.map_err(|error| format!("La confirmación de subida no es válida: {error}"))
+}
+
+#[tauri::command]
 async fn complete_companion_import_session(session_id: String, records: Vec<CompanionImportedRecord>) -> Result<(), String> {
     if records.is_empty() || records.len() > 200 { return Err("Selecciona entre 1 y 200 transacciones.".to_string()); }
     let token = stored_companion_token().ok_or_else(|| "Starlight App no está vinculada.".to_string())?;
@@ -707,6 +734,7 @@ fn main() {
             start_companion_pairing,
             poll_companion_pairing,
             get_companion_pending_imports,
+            upload_companion_activity,
             complete_companion_import_session,
             reject_companion_import_session,
             unlink_companion_device

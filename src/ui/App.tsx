@@ -28,6 +28,7 @@ export function App() {
   const [companionPairingMessage, setCompanionPairingMessage] = useState("");
   const [companionImportSessions, setCompanionImportSessions] = useState<{ id: string; activity_type: string; created_at: string; expires_at: string }[]>([]);
   const [importSelection, setImportSelection] = useState<Record<string, boolean>>({});
+  const [importFeedback, setImportFeedback] = useState("");
   const [balance, setBalance] = useState<number | null>(null);
   const [metadata, setMetadata] = useState<GameMetadata>({ gameVersion: null, username: null });
   const [events, setEvents] = useState<TrackedCommerceEvent[]>(() => {
@@ -206,7 +207,7 @@ export function App() {
     const selectedIds = Object.entries(importSelection).filter(([, selected]) => selected).map(([id]) => id);
     const selectedEvents = events.filter(event => selectedIds.includes(event.id) && (sessionType === "commerce" || event.kind === "sell"));
     if (!selectedEvents.length) {
-      setCompanionPairingMessage("Selecciona al menos una transacción para compartir.");
+      setImportFeedback("Selecciona al menos una transacción para compartir.");
       return;
     }
     const records = selectedEvents.map(event => ({
@@ -380,6 +381,7 @@ export function App() {
         <div className="panel-heading">
           <div><h3>{section === "dashboard" ? "TRANSACCIONES DETECTADAS" : "REGISTROS DE ACTIVIDAD"}</h3><p>Historial local · últimos 7 días</p>
             {currentImportSession && <p className="companion-inline-request"><span className="eyebrow">SOLICITUD WEB · {categoryLabels[currentImportSession.activity_type] ?? "ACTIVIDAD"}</span> Selecciona las filas que quieras importar. {importableEvents.length} registros disponibles.</p>}
+            {currentImportSession && importFeedback && <p className="companion-inline-feedback" role="status">{importFeedback}</p>}
           </div>
           <div className="panel-heading-actions">
             {currentImportSession && <div className="companion-inline-actions">

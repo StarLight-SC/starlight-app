@@ -1,6 +1,6 @@
 [package]
 name = "starlight-companion"
-version = "0.4.16"
+version = "0.4.17"
 description = "Star Citizen Game.log companion"
 authors = ["StarLight-SC"]
 edition = "2021"

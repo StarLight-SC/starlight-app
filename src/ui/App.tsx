@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { parseCommerceLine, ACTIVITY_CATEGORIES, type ActivityCategory, type CommerceEvent } from "../domain/commerce";
 import { UpdateNotice } from "./UpdateNotice";
 
@@ -188,6 +189,30 @@ export function App() {
     }
   }
 
+  async function openCompanionVerificationLink() {
+    if (!companionPairing) return;
+    try {
+      const verificationUrl = new URL(companionPairing.verificationUrl);
+      if (verificationUrl.protocol !== "https:" || !verificationUrl.searchParams.has("companion_link")) {
+        throw new Error("El enlace de vinculación recibido no es válido.");
+      }
+      await openUrl(verificationUrl.toString());
+      setCompanionPairingMessage("Perfil abierto en el navegador. El código se rellenará automáticamente; inicia sesión si es necesario y confirma la vinculación.");
+    } catch (reason) {
+      setCompanionPairingMessage(String(reason));
+    }
+  }
+
+  async function copyCompanionCode() {
+    if (!companionPairing) return;
+    try {
+      await navigator.clipboard.writeText(companionPairing.userCode);
+      setCompanionPairingMessage("Código copiado. Puedes pegarlo directamente en el perfil de Starlight Corporation.");
+    } catch {
+      setCompanionPairingMessage("No se pudo copiar automáticamente. Selecciona el código mostrado y cópialo manualmente.");
+    }
+  }
+
   async function sendCompanionImport(sessionId: string) {
     const selectedIds = Object.entries(importSelection).filter(([, selected]) => selected).map(([id]) => id);
     const selectedEvents = events.filter(event => selectedIds.includes(event.id));
@@ -326,9 +351,13 @@ export function App() {
         {companionPairing && <div className="companion-pairing-card">
           <span className="companion-pairing-label">CÓDIGO DE VINCULACIÓN</span>
           <strong>{companionPairing.userCode.match(/.{1,5}/g)?.join("-") ?? companionPairing.userCode}</strong>
-          <p>Abre el enlace en el navegador donde has iniciado sesión en Starlight Corporation y confirma la vinculación. Caduca en 10 minutos.</p>
+          <p>Pulsa «ABRIR PERFIL» para abrir Starlight Corporation en tu navegador con el código ya cargado. Solo tendrás que confirmar la vinculación. También puedes copiar el código manualmente. Caduca en 10 minutos.</p>
+          <div className="companion-pairing-actions">
+            <button type="button" className="companion-primary" onClick={openCompanionVerificationLink}>ABRIR PERFIL PARA VINCULAR</button>
+            <button type="button" className="companion-secondary" onClick={copyCompanionCode}>COPIAR CÓDIGO</button>
+            <button type="button" className="companion-secondary" onClick={copyCompanionVerificationLink}>COPIAR ENLACE</button>
+          </div>
           <input readOnly value={companionPairing.verificationUrl} aria-label="Enlace de vinculación"/>
-          <button type="button" className="companion-secondary" onClick={copyCompanionVerificationLink}>COPIAR ENLACE</button>
         </div>}
         {companionPairingMessage && <p className="companion-feedback" role="status">{companionPairingMessage}</p>}
       </div>

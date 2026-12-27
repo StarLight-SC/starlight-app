@@ -189,3 +189,16 @@
 .companion-import-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;color:#9da6a5;font-size:10px}
 .companion-import-actions>span{margin-right:auto}
 @media(max-width:700px){.companion-import-row{grid-template-columns:18px 55px minmax(80px,1fr) 10px}.companion-import-row>span:nth-last-child(2),.companion-import-row>strong{display:none}.companion-import-actions{flex-wrap:wrap}}
+
+
+/* Importación Companion integrada en la tabla del módulo correspondiente */
+.panel-heading-actions{display:flex;align-items:center;gap:14px}
+.companion-inline-request{margin-top:8px!important;color:#c5b7a5!important;font-size:11px!important}
+.companion-inline-request .eyebrow{margin-right:7px;color:#e49a43;font-weight:800}
+.companion-inline-actions{display:flex;align-items:center;gap:8px;color:#b9a58f;font-size:10px;white-space:nowrap}
+.companion-inline-actions button{padding:7px 10px;border:1px solid #6c4929;border-radius:5px;background:#171411;color:#e6b47b;font-size:10px;font-weight:700;cursor:pointer}
+.companion-inline-actions .companion-primary{background:#b96c24;border-color:#d58b3e;color:#fff}
+.companion-inline-actions button:disabled{opacity:.4;cursor:not-allowed}
+.companion-inline-actions .companion-secondary{background:transparent}
+td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:pointer}
+@media(max-width:900px){.panel-heading-actions{align-items:flex-start;flex-direction:column;gap:8px}.companion-inline-actions{flex-wrap:wrap}}

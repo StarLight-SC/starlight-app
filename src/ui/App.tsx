@@ -116,6 +116,13 @@ export function App() {
   const purchases = sourceEvents.filter(event => event.kind === "buy").reduce((sum, event) => sum + (event.amountUec ?? 0), 0);
   const sales = sourceEvents.filter(event => event.kind === "sell").reduce((sum, event) => sum + (event.amountUec ?? 0), 0);
   const format = (value: number | null) => value === null ? "—" : new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 }).format(value);
+  const formatTimestamp = (value: string | null) => {
+    if (!value) return "—";
+    const normalized = value.includes("T") ? value : value.replace(" ", "T") + ":00Z";
+    const date = new Date(normalized.endsWith("Z") || /[+-]\d{2}:?\d{2}$/.test(normalized) ? normalized : normalized + "Z");
+    if (Number.isNaN(date.getTime())) return value;
+    return new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
+  };
 
   function updateCategory(eventId: string, category: ActivityCategory) {
     if (mode !== "live") return;
@@ -199,12 +206,13 @@ export function App() {
           {section === "dashboard" && <div className="mode-switch"><button className={mode === "live" ? "selected" : ""} onClick={() => setMode("live")}>En vivo</button><button className={mode === "sample" ? "selected" : ""} onClick={() => setMode("sample")}>Probar muestra</button></div>}
         </div>
         {mode === "sample" && section === "dashboard" && <textarea value={sample} onChange={event => setSample(event.target.value)} placeholder="Pega líneas de Game.log con SendCommodityBuyRequest o SendCommoditySellRequest…"/>}
-        <div className="table-wrap"><table><thead><tr><th>FECHA · HORA</th><th>TIPO</th><th>MERCANCÍA</th><th>LUGAR</th><th>SCU</th><th>UEC TOTAL</th><th>UEC / SCU</th>{section === "dashboard" && <th>CLASIFICAR</th>}</tr></thead>
+        <div className="table-wrap"><table><thead><tr><th>FECHA · HORA</th><th>TIPO</th><th>LUGAR</th><th>MERCANCÍA</th><th className="numeric-column">CANTIDAD</th><th className="numeric-column">IMPORTE TOTAL</th><th className="numeric-column">IMPORTE / SCU</th>{section === "dashboard" && <th>CLASIFICAR</th>}</tr></thead>
           <tbody>{visibleEvents.map(event => <tr key={event.id}>
-            <td className="timestamp-cell">{event.timestamp ?? "—"}</td>
+            <td className="timestamp-cell">{formatTimestamp(event.timestamp)}</td>
             <td><span className={event.kind === "buy" ? "tag buy" : "tag sell"}>{event.kind === "buy" ? "COMPRA" : "VENTA"}</span></td>
-            <td className="commodity-cell">{event.commodityGuid ? <>{commodityNames[event.commodityGuid]?.trim() || event.commodityName || "Mercancía desconocida"}<small className="guid-subline">{event.commodityGuid}</small></> : "—"}</td>
-            <td>{event.location ?? event.terminalId ?? "—"}</td><td>{format(event.scu)}</td><td>{format(event.amountUec)}</td><td>{event.scu && event.amountUec !== null ? format(event.amountUec / event.scu) : "—"}</td>
+            <td>{event.location ?? event.terminalId ?? "—"}</td>
+            <td className="commodity-cell">{event.commodityGuid ? <>{commodityNames[event.commodityGuid]?.trim() || event.commodityName || "Mercancía desconocida"}<small className="guid-subline" title={event.commodityGuid}>{event.commodityGuid.slice(0, 8)}</small></> : "—"}</td>
+            <td className="numeric-column">{format(event.scu)} <small>SCU</small></td><td className="numeric-column">{format(event.amountUec)} <small>UEC</small></td><td className="numeric-column">{event.scu && event.amountUec !== null ? format(event.amountUec / event.scu) : "—"} <small>UEC</small></td>
             {section === "dashboard" && <td><select className="category-select" aria-label={`Clasificar transacción ${event.timestamp ?? event.id}`} value={event.activityCategory ?? "sin_clasificar"} disabled={mode !== "live"} onChange={eventTarget => updateCategory(event.id, eventTarget.target.value as ActivityCategory)}><option value="sin_clasificar">Sin clasificar</option>{CATEGORIES.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}</select></td>}
           </tr>)}</tbody></table>
           {visibleEvents.length === 0 && <div className="empty">{section === "dashboard" ? "Todavía no hay transacciones detectadas. Se mostrarán aquí al recuperar el historial o detectar nuevas operaciones." : "Todavía no hay registros clasificados en esta actividad."}</div>}

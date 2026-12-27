@@ -60,7 +60,7 @@ const DEFAULT_LOG_PATH: &str =
     r"C:\Program Files\Roberts Space Industries\StarCitizen\LIVE\Game.log";
 const CREDENTIAL_SERVICE: &str = "Starlight Companion";
 const CREDENTIAL_USER: &str = "telemetry-passphrase";
-const RECOVERY_HOURS: i64 = 48;
+const RECOVERY_HOURS: i64 = 168;
 
 struct MonitorState {
     running: Arc<AtomicBool>,
@@ -204,7 +204,7 @@ fn monitor_loop(app: tauri::AppHandle, running: Arc<AtomicBool>, path: Arc<Mutex
                     was_available = true;
                     let _ = app.emit(
                         "game-log-status",
-                        "Game.log detectado; recuperando las últimas 48 horas.",
+                        "Game.log detectado; recuperando los últimos 7 días desde los registros de sesión.",
                     );
                     if let Ok(recovered) = read_recent_commerce(&current_path) {
                         for entry in recovered {

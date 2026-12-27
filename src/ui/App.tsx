@@ -35,6 +35,8 @@ export function App() {
   });
   const [sample, setSample] = useState("");
   const [mode, setMode] = useState<"live" | "sample">("live");
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 12;
   const [commodityNames] = useState<Record<string, string>>(() => {
     try { return JSON.parse(localStorage.getItem("starlight.commodityNames") ?? "{}") as Record<string, string>; }
     catch { return {}; }
@@ -112,6 +114,12 @@ export function App() {
     if (section === "dashboard" || section === "ajustes") return sourceEvents;
     return sourceEvents.filter(event => event.activityCategory === section);
   }, [sourceEvents, section]);
+
+  const totalPages = Math.max(1, Math.ceil(visibleEvents.length / PAGE_SIZE));
+  const pageEvents = visibleEvents.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
+  useEffect(() => { setCurrentPage(1); }, [section, mode]);
+  useEffect(() => { if (currentPage > totalPages) setCurrentPage(totalPages); }, [currentPage, totalPages]);
 
   const purchases = sourceEvents.filter(event => event.kind === "buy").reduce((sum, event) => sum + (event.amountUec ?? 0), 0);
   const sales = sourceEvents.filter(event => event.kind === "sell").reduce((sum, event) => sum + (event.amountUec ?? 0), 0);
@@ -202,19 +210,20 @@ export function App() {
       {section !== "dashboard" && <section className="intro section-intro"><span className="eyebrow">ACTIVIDAD CLASIFICADA</span><h2>{navItems.find(item => item.value === section)?.label}</h2><p>Registros asignados a esta actividad.</p></section>}
       <section className="panel activity-panel">
         <div className="panel-heading">
-          <div><h3>{section === "dashboard" ? "TRANSACCIONES DETECTADAS" : "REGISTROS DE ACTIVIDAD"}</h3><p>{mode === "live" ? "Historial local · últimos 7 días · recuperación de sesiones del día" : "Análisis manual de una muestra pegada"}</p></div>
+          <div><h3>{section === "dashboard" ? "TRANSACCIONES DETECTADAS" : "REGISTROS DE ACTIVIDAD"}</h3><p>{mode === "live" ? "Historial local · últimos 7 días" : "Análisis manual de una muestra pegada"}</p></div>
           {section === "dashboard" && <div className="mode-switch"><button className={mode === "live" ? "selected" : ""} onClick={() => setMode("live")}>En vivo</button><button className={mode === "sample" ? "selected" : ""} onClick={() => setMode("sample")}>Probar muestra</button></div>}
         </div>
         {mode === "sample" && section === "dashboard" && <textarea value={sample} onChange={event => setSample(event.target.value)} placeholder="Pega líneas de Game.log con SendCommodityBuyRequest o SendCommoditySellRequest…"/>}
-        <div className="table-wrap"><table><thead><tr><th>FECHA · HORA</th><th>TIPO</th><th>LUGAR</th><th>MERCANCÍA</th><th className="numeric-column">CANTIDAD</th><th className="numeric-column">IMPORTE TOTAL</th><th className="numeric-column">IMPORTE / SCU</th>{section === "dashboard" && <th>CLASIFICAR</th>}</tr></thead>
-          <tbody>{visibleEvents.map(event => <tr key={event.id}>
+        <div className="table-wrap"><table><thead><tr><th>FECHA · HORA</th><th>TIPO</th><th>LUGAR</th><th>MERCANCÍA</th><th className="numeric-column">CANTIDAD</th><th className="numeric-column">IMPORTE / SCU</th><th className="numeric-column">IMPORTE TOTAL</th>{section === "dashboard" && <th>CLASIFICAR</th>}</tr></thead>
+          <tbody>{pageEvents.map(event => <tr key={event.id}>
             <td className="timestamp-cell">{formatTimestamp(event.timestamp)}</td>
             <td><span className={event.kind === "buy" ? "tag buy" : "tag sell"}>{event.kind === "buy" ? "COMPRA" : "VENTA"}</span></td>
             <td>{event.location ?? event.terminalId ?? "—"}</td>
             <td className="commodity-cell">{event.commodityGuid ? <>{commodityNames[event.commodityGuid]?.trim() || event.commodityName || "Mercancía desconocida"}<small className="guid-subline" title={event.commodityGuid}>{event.commodityGuid.slice(0, 8)}</small></> : "—"}</td>
-            <td className="numeric-column">{format(event.scu)} <small>SCU</small></td><td className="numeric-column">{format(event.amountUec)} <small>UEC</small></td><td className="numeric-column">{event.scu && event.amountUec !== null ? format(event.amountUec / event.scu) : "—"} <small>UEC</small></td>
+            <td className="numeric-column">{format(event.scu)} <small>SCU</small></td><td className="numeric-column">{event.scu && event.amountUec !== null ? format(event.amountUec / event.scu) : "—"} <small>UEC</small></td><td className="numeric-column">{format(event.amountUec)} <small>UEC</small></td>
             {section === "dashboard" && <td><select className="category-select" aria-label={`Clasificar transacción ${event.timestamp ?? event.id}`} value={event.activityCategory ?? "sin_clasificar"} disabled={mode !== "live"} onChange={eventTarget => updateCategory(event.id, eventTarget.target.value as ActivityCategory)}><option value="sin_clasificar">Sin clasificar</option>{CATEGORIES.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}</select></td>}
           </tr>)}</tbody></table>
+          {visibleEvents.length > 0 && <div className="pagination" aria-label="Paginación del historial"><span>{(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, visibleEvents.length)} de {visibleEvents.length}</span><div><button disabled={currentPage === 1} onClick={() => setCurrentPage(page => Math.max(1, page - 1))}>Anterior</button><strong>Página {currentPage} de {totalPages}</strong><button disabled={currentPage === totalPages} onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))}>Siguiente</button></div></div>}
           {visibleEvents.length === 0 && <div className="empty">{section === "dashboard" ? "Todavía no hay transacciones detectadas. Se mostrarán aquí al recuperar el historial o detectar nuevas operaciones." : "Todavía no hay registros clasificados en esta actividad."}</div>}
         </div>
       </section>

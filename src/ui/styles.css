@@ -74,3 +74,12 @@
 .intro p{margin-left:auto;margin-right:auto}
 @media(max-width:1180px){.brand-logo{flex-basis:76px;width:76px;height:66px}.topbar .brand-copy h1{font-size:18px}.main-nav{margin-left:0}}
 @media(max-width:760px){.topbar{gap:10px}.brand-logo{flex-basis:58px;width:58px;height:54px}.topbar .brand-copy h1{font-size:15px;letter-spacing:1px;gap:5px}}
+
+
+/* Paginación del historial de transacciones */
+.pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 8px 2px;color:#8da5b9;font-size:11px}
+.pagination>div{display:flex;align-items:center;gap:10px}
+.pagination strong{color:#d8d0c6;font-weight:600;white-space:nowrap}
+.pagination button{border:1px solid #51402f;border-radius:5px;padding:7px 11px;background:#171719;color:#d8c6b1;font-size:11px;cursor:pointer}
+.pagination button:disabled{opacity:.35;cursor:not-allowed}
+@media(max-width:600px){.pagination{align-items:flex-start;flex-direction:column}.pagination>div{width:100%;justify-content:space-between}}

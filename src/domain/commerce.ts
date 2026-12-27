@@ -14,12 +14,7 @@ function normalizeTerminal(value:string|null):string|null { if(!value)return nul
 const numberField=(line:string,key:string):number|null=>{const match=line.match(new RegExp(String.raw`\b${key}\[([+-]?[\d.]+)`));if(!match)return null;const value=Number(match[1]);return Number.isFinite(value)?value:null;};
 const stringField=(line:string,key:string):string|null=>{const match=line.match(new RegExp(String.raw`\b${key}\[([^\]]*)\]`));return match?.[1]?.trim()||null;};
 function normalizeQuantity(kind:TransactionKind,quantity:number|null){if(quantity===null)return{scu:null,unit:"unknown" as const};if(kind==="buy")return{scu:quantity/100,unit:"cSCU" as const};return{scu:quantity,unit:"units" as const};}
-function extractTimestamp(line:string):string|null {
- const iso=line.match(/<((?:19|20)\d{2}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2})(?:\.\d+)?)?(Z?)>/);
- if(iso)return iso[1]+"T"+iso[2]+":"+(iso[3]??"00")+(iso[4]||"Z");
- const local=line.match(/<((?:19|20)\d{2}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
- return local?local[1]+"T"+local[2]+":00Z":null;
-}
+function extractTimestamp(line:string):string|null {const iso=line.match(/<((?:19|20)\d{2}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z?>/);if(iso)return `${iso[1]} ${iso[2]}`;const local=line.match(/<((?:19|20)\d{2}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);return local?`${local[1]} ${local[2]}`:null;}
 export function parseCommerceLine(line:string,sourceLine:number):CommerceEvent|null {const buy=line.includes("SendCommodityBuyRequest");const sell=line.includes("SendCommoditySellRequest");if(!buy&&!sell)return null;const kind:TransactionKind=buy?"buy":"sell";const rawQuantity=numberField(line,"quantity");const normalized=normalizeQuantity(kind,rawQuantity);const guid=stringField(line,"resourceGUID");return{activityCategory:"sin_clasificar",id:`${sourceLine}:${kind}:${guid??"unknown"}`,timestamp:extractTimestamp(line),kind,commodityGuid:guid,commodityName:guid?COMMODITY_NAMES[guid]??null:null,terminalId:normalizeTerminal(stringField(line,"shopName")),location:null,amountUec:numberField(line,buy?"price":"amount"),shopPricePerCentiScu:numberField(line,"shopPricePerCentiSCU"),rawQuantity,rawQuantityUnit:normalized.unit,boxSizeScu:numberField(line,"boxSize"),unitAmount:numberField(line,"unitAmount"),scu:normalized.scu,sourceLine,raw:line};}
 export function parseCommerceLog(content:string):CommerceEvent[]{return content.split(/\r?\n/).flatMap((line,index)=>{const event=parseCommerceLine(line,index+1);return event?[event]:[];});}
 export interface CommodityActivity{commodityGuid:string;buyScu:number;sellScu:number;buyUec:number;sellUec:number;buyRequests:number;sellRequests:number;}

@@ -1,0 +1,52 @@
+name: Build Windows Installer
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Protocol Buffers compiler
+        uses: arduino/setup-protoc@v3
+        with:
+          version: "25.x"
+      - name: Install frontend dependencies
+        run: npm install
+      - name: Run frontend tests
+        run: npm test
+      - name: Create temporary application icon
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory -Force -Path src-tauri/icons | Out-Null
+          $size = 1024
+          $bitmap = New-Object System.Drawing.Bitmap($size, $size)
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+          $graphics.Clear([System.Drawing.Color]::FromArgb(7, 13, 21))
+          $cyan = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(32, 197, 223))
+          $dark = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(11, 21, 34))
+          $points = @((New-Object System.Drawing.Point(512,120)),(New-Object System.Drawing.Point(870,512)),(New-Object System.Drawing.Point(512,904)),(New-Object System.Drawing.Point(154,512)))
+          $graphics.FillPolygon($cyan,$points)
+          $inner = @((New-Object System.Drawing.Point(512,280)),(New-Object System.Drawing.Point(730,512)),(New-Object System.Drawing.Point(512,744)),(New-Object System.Drawing.Point(294,512)))
+          $graphics.FillPolygon($dark,$inner)
+          $bitmap.Save("src-tauri/icons/source.png",[System.Drawing.Imaging.ImageFormat]::Png)
+          $graphics.Dispose(); $cyan.Dispose(); $dark.Dispose(); $bitmap.Dispose()
+      - name: Generate Tauri icons
+        run: npx tauri icon src-tauri/icons/source.png --output src-tauri/icons
+      - name: Build Windows NSIS installer
+        run: npx tauri build --bundles nsis
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: starlight-companion-windows-0.4.7
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 30

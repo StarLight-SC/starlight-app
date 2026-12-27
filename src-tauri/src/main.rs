@@ -511,7 +511,6 @@ struct CompanionPairingStart {
     pairing_id: String,
     user_code: String,
     poll_secret: String,
-    verification_url: String,
     expires_at: String,
 }
 

@@ -55,6 +55,13 @@ export function App() {
     }).catch(() => {
       if (active) setCompanionLinked(false);
     });
+    void invoke<boolean>("get_telemetry_configured").then(configured => {
+      if (active && configured) {
+        setTelemetryMessage(current => current === "Telemetría sin configurar"
+          ? "Contraseña guardada; esperando conexión con Star Citizen…"
+          : current);
+      }
+    }).catch(() => {});
     return () => { active = false; };
   }, []);
 

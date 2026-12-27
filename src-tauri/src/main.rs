@@ -154,7 +154,7 @@ fn read_recent_commerce(path: &PathBuf) -> Result<Vec<LogLine>, String> {
     }
 
     let Some(latest_timestamp) = newest_timestamp else { return Ok(Vec::new()); };
-    let cutoff = latest_timestamp - ChronoDuration::hours(RECOVERY_HOURS);
+    let cutoff = Utc::now() - ChronoDuration::hours(RECOVERY_HOURS);
     all_events.sort_by_key(|(timestamp, event)| (*timestamp, event.line_number));
     let mut seen = std::collections::HashSet::new();
     Ok(all_events.into_iter()

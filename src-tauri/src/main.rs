@@ -534,6 +534,21 @@ struct CompanionPendingResponse {
     sessions: Vec<CompanionPendingSession>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CompanionImportedRecord {
+    id: String,
+    timestamp: Option<String>,
+    kind: String,
+    commodity_guid: Option<String>,
+    commodity_name: Option<String>,
+    scu: Option<f64>,
+    amount_uec: Option<f64>,
+    location: Option<String>,
+    verified: bool,
+    game_version: Option<String>,
+}
+
 fn companion_credential_entry() -> Result<keyring::Entry, String> {
     keyring::Entry::new(CREDENTIAL_SERVICE, COMPANION_CREDENTIAL_USER)
         .map_err(|error| error.to_string())

@@ -48,3 +48,12 @@
 @media(max-width:1180px){.dashboard-summary{grid-template-columns:minmax(135px,.8fr) minmax(220px,1.3fr) repeat(3,minmax(150px,1fr));gap:10px}.summary-item{padding:14px}}
 @media(max-width:900px){.dashboard-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.summary-item:nth-child(2n){border-right:1px solid #39302a}}
 @media(prefers-reduced-motion:reduce){.summary-item,.summary-item::before{transition:none;animation:none!important}.summary-item:hover{transform:none}}
+
+/* Legibilidad y alineación de la tabla de actividad */
+.activity-panel table{font-size:14px}
+.activity-panel td,.activity-panel th{padding:14px 10px}
+.activity-panel th{font-size:11px}
+.activity-panel td{font-size:14px}
+.activity-panel .numeric-column{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.activity-panel .numeric-column small{font-size:11px;margin-left:2px;color:#9b8d7e}
+.activity-panel .guid-subline{font-size:10px}

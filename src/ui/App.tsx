@@ -166,8 +166,8 @@ export function App() {
 
   return <main className="shell">
     <header className="topbar">
-      <div className="brand-mark">◇</div>
-      <div className="brand-copy"><h1>STARLIGHT COMPANION</h1><p>Monitor local de Game.log · Solo lectura</p></div>
+      <img className="brand-logo" src="/brand/star-light-corporation.webp" alt="Emblema de Star Light Corporation" />
+      <div className="brand-copy"><h1><span>STARLIGHT</span><strong>CORPORATION</strong><em>APP</em></h1></div>
       <nav className="main-nav" aria-label="Navegación principal">
         {navItems.map(item => <button key={item.value} className={section === item.value ? "active" : ""} onClick={() => setSection(item.value)}>{item.label}</button>)}
       </nav>
@@ -217,9 +217,8 @@ export function App() {
           </tr>)}</tbody></table>
           {visibleEvents.length === 0 && <div className="empty">{section === "dashboard" ? "Todavía no hay transacciones detectadas. Se mostrarán aquí al recuperar el historial o detectar nuevas operaciones." : "Todavía no hay registros clasificados en esta actividad."}</div>}
         </div>
-        <p className="data-disclaimer">Los importes y cantidades proceden de solicitudes registradas en Game.log; por sí solos no confirman que una operación se haya completado.</p>
       </section>
-      <footer>STARLIGHT CORPORATION <span>·</span> COMPANION 0.4.7 <span>·</span> PROCESAMIENTO LOCAL</footer>
+      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.7 <span>·</span> PROCESAMIENTO LOCAL</footer>
     </>}
   </main>;
 }

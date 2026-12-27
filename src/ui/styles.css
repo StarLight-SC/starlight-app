@@ -57,3 +57,20 @@
 .activity-panel .numeric-column{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
 .activity-panel .numeric-column small{font-size:11px;margin-left:2px;color:#9b8d7e}
 .activity-panel .guid-subline{font-size:10px}
+
+
+/* Identidad corporativa Star Light Corporation */
+.topbar{min-height:96px;gap:16px;padding:8px 0 18px}
+.brand-logo{display:block;flex:0 0 92px;width:92px;height:76px;object-fit:contain;object-position:center;filter:drop-shadow(0 0 8px #d98a3922)}
+.brand-copy{flex:0 0 auto;min-width:0}
+.topbar .brand-copy h1{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0;color:#e8e8e8;font-size:clamp(17px,1.55vw,23px);font-weight:800;letter-spacing:2.1px;line-height:1.15;white-space:nowrap}
+.topbar .brand-copy h1 span{color:#e8e8e8}
+.topbar .brand-copy h1 strong{color:#e58a32;font-weight:850}
+.topbar .brand-copy h1 em{font-style:normal;font-size:10px;letter-spacing:1.5px;color:#f1a64d;border:1px solid #a96427;border-radius:4px;padding:4px 6px;transform:translateY(-2px)}
+.main-nav{margin-left:auto}
+.intro{text-align:center}
+.intro .eyebrow{display:block}
+.intro h2{margin-left:auto;margin-right:auto}
+.intro p{margin-left:auto;margin-right:auto}
+@media(max-width:1180px){.brand-logo{flex-basis:76px;width:76px;height:66px}.topbar .brand-copy h1{font-size:18px}.main-nav{margin-left:0}}
+@media(max-width:760px){.topbar{gap:10px}.brand-logo{flex-basis:58px;width:58px;height:54px}.topbar .brand-copy h1{font-size:15px;letter-spacing:1px;gap:5px}}

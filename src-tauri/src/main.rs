@@ -15,7 +15,7 @@ use std::{
 struct VerifiedCommerce { line: String, line_number: u64, location: Option<String> }
 
 #[derive(Clone)]
-struct CachedLocation { hierarchy: Vec<String>, balance: i64, captured_at: Instant }
+struct CachedLocation { hierarchy: Option<Vec<String>>, balance: i64, captured_at: Instant }
 
 fn commerce_kind(line: &str) -> Option<&'static str> {
     if line.contains("SendCommodityBuyRequest") { Some("buy") }
@@ -32,8 +32,8 @@ fn failed_commerce_kind(line: &str) -> Option<&'static str> {
 
 fn current_location(location: &Arc<Mutex<Option<CachedLocation>>>) -> Option<String> {
     let cached = location.lock().ok()?.clone()?;
-    if cached.captured_at.elapsed() > Duration::from_secs(8) || cached.hierarchy.is_empty() { return None; }
-    Some(cached.hierarchy.join(" / "))
+    if cached.captured_at.elapsed() > Duration::from_secs(8) { return None; }
+    Some(cached.hierarchy.as_ref()?.join(" / "))
 }
 
 fn current_balance(location: &Arc<Mutex<Option<CachedLocation>>>) -> Option<i64> {
@@ -60,7 +60,7 @@ const DEFAULT_LOG_PATH: &str =
     r"C:\Program Files\Roberts Space Industries\StarCitizen\LIVE\Game.log";
 const CREDENTIAL_SERVICE: &str = "Starlight Companion";
 const CREDENTIAL_USER: &str = "telemetry-passphrase";
-const RECOVERY_HOURS: i64 = 12;
+const RECOVERY_HOURS: i64 = 48;
 
 struct MonitorState {
     running: Arc<AtomicBool>,
@@ -204,7 +204,7 @@ fn monitor_loop(app: tauri::AppHandle, running: Arc<AtomicBool>, path: Arc<Mutex
                     was_available = true;
                     let _ = app.emit(
                         "game-log-status",
-                        "Game.log detectado; recuperando las últimas 12 horas.",
+                        "Game.log detectado; recuperando las últimas 48 horas.",
                     );
                     if let Ok(recovered) = read_recent_commerce(&current_path) {
                         for entry in recovered {
@@ -473,14 +473,16 @@ fn telemetry_loop(app: tauri::AppHandle, location_cache: Arc<Mutex<Option<Cached
                     let state = frame.clone().and_then(|frame| frame.actor).and_then(|actor| actor.state);
                     let balance = state.as_ref().map(|state| state.uec_balance);
                     if let Ok(mut cached) = location_cache.lock() {
-                        *cached = state.as_ref()
-                            .and_then(|state| state.location.as_ref())
-                            .map(|location| location.hierarchy.iter()
-                                .map(|entry| if entry.display_name.trim().is_empty() { entry.id.clone() } else { entry.display_name.clone() })
-                                .filter(|name| !name.trim().is_empty())
-                                .collect::<Vec<_>>())
-                            .filter(|hierarchy| !hierarchy.is_empty())
-                            .and_then(|hierarchy| balance.map(|balance| CachedLocation { hierarchy, balance, captured_at: Instant::now() }));
+                        *cached = balance.map(|balance| {
+                            let hierarchy = state.as_ref()
+                                .and_then(|state| state.location.as_ref())
+                                .map(|location| location.hierarchy.iter()
+                                    .map(|entry| if entry.display_name.trim().is_empty() { entry.id.clone() } else { entry.display_name.clone() })
+                                    .filter(|name| !name.trim().is_empty())
+                                    .collect::<Vec<_>>())
+                                .filter(|hierarchy| !hierarchy.is_empty());
+                            CachedLocation { hierarchy, balance, captured_at: Instant::now() }
+                        });
                     }
                     if let Some(value) = balance {
                         if last_balance != Some(value) {

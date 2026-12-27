@@ -202,3 +202,9 @@
 .companion-inline-actions .companion-secondary{background:transparent}
 td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:pointer}
 @media(max-width:900px){.panel-heading-actions{align-items:flex-start;flex-direction:column;gap:8px}.companion-inline-actions{flex-wrap:wrap}}
+
+/* Estado de importación visible en el dashboard */
+.activity-panel th.imported-column,
+.activity-panel td.imported-column{text-align:center!important;white-space:nowrap}
+.imported-check{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#123a2a;border:1px solid #287b55;color:#58e39b;font-size:15px;font-weight:900;line-height:1;box-shadow:0 0 9px #35d58a22}
+.not-imported{color:#65706d;font-size:13px}

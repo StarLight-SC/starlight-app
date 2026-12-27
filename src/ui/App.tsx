@@ -13,6 +13,7 @@ type Section = "dashboard" | ActivityCategory | "ajustes";
 type TrackedCommerceEvent = CommerceEvent & { capturedAt?: number; verified?: boolean };
 const DEFAULT_LOG_PATH = "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE\\Game.log";
 const HISTORY_KEY = "starlight.commerceHistory";
+const IMPORTED_EVENTS_KEY = "starlight.importedCommerceEvents";
 const CATEGORIES = ACTIVITY_CATEGORIES.filter(item => item.value !== "sin_clasificar");
 
 export function App() {
@@ -29,6 +30,12 @@ export function App() {
   const [companionImportSessions, setCompanionImportSessions] = useState<{ id: string; activity_type: string; created_at: string; expires_at: string }[]>([]);
   const [importSelection, setImportSelection] = useState<Record<string, boolean>>({});
   const [importFeedback, setImportFeedback] = useState("");
+  const [importedEventIds, setImportedEventIds] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(IMPORTED_EVENTS_KEY) ?? "[]");
+      return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : [];
+    } catch { return []; }
+  });
   const [balance, setBalance] = useState<number | null>(null);
   const [metadata, setMetadata] = useState<GameMetadata>({ gameVersion: null, username: null });
   const [events, setEvents] = useState<TrackedCommerceEvent[]>(() => {
@@ -48,6 +55,7 @@ export function App() {
   });
 
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(events)); }, [events]);
+  useEffect(() => { localStorage.setItem(IMPORTED_EVENTS_KEY, JSON.stringify(importedEventIds)); }, [importedEventIds]);
 
   useEffect(() => {
     let active = true;
@@ -224,6 +232,7 @@ export function App() {
     }));
     try {
       await invoke("complete_companion_import_session", { sessionId, records });
+      setImportedEventIds(current => [...new Set([...current, ...selectedEvents.map(event => event.id)])]);
       setCompanionImportSessions(current => current.filter(session => session.id !== sessionId));
       setImportSelection({});
       setImportFeedback(records.length + " transacciones enviadas correctamente a la web.");
@@ -266,8 +275,8 @@ export function App() {
   }, [sourceEvents, section, currentImportSession]);
   const importableEvents = useMemo(() => {
     if (!currentImportSession) return [];
-    return visibleEvents.filter(event => currentImportSession.activity_type === "commerce" || event.kind === "sell");
-  }, [visibleEvents, currentImportSession]);
+    return visibleEvents.filter(event => !importedEventIds.includes(event.id) && (currentImportSession.activity_type === "commerce" || event.kind === "sell"));
+  }, [visibleEvents, currentImportSession, importedEventIds]);
 
   const totalPages = Math.max(1, Math.ceil(visibleEvents.length / PAGE_SIZE));
   const pageEvents = visibleEvents.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -396,14 +405,14 @@ export function App() {
             </div>
           </div>
         </div>
-        <div className="table-wrap"><table><thead><tr><th className="center-column">FECHA · HORA</th><th className="center-column">TIPO</th><th className="center-column">LUGAR</th><th className="center-column">MERCANCÍA</th><th className="numeric-column">CANTIDAD</th><th className="numeric-column">IMPORTE / SCU</th><th className="numeric-column">IMPORTE TOTAL</th>{section === "dashboard" && <th>CLASIFICAR</th>}{currentImportSession && <th>IMPORTAR</th>}</tr></thead>
+        <div className="table-wrap"><table><thead><tr><th className="center-column">FECHA · HORA</th><th className="center-column">TIPO</th><th className="center-column">LUGAR</th><th className="center-column">MERCANCÍA</th><th className="numeric-column">CANTIDAD</th><th className="numeric-column">IMPORTE / SCU</th><th className="numeric-column">IMPORTE TOTAL</th>{section === "dashboard" && <><th>CLASIFICAR</th><th className="imported-column">IMPORTADO</th></>}{currentImportSession && <th>IMPORTAR</th>}</tr></thead>
           <tbody>{pageEvents.map(event => <tr key={event.id}>
             <td className="timestamp-cell center-column"><span className="verification-state" title={event.verified ? "Transacción verificada mediante telemetría" : "Transacción detectada, sin verificación de telemetría"} aria-label={event.verified ? "Verificada" : "Sin verificar"}><span className={`verification-dot ${event.verified ? "is-verified" : "is-unverified"}`} aria-hidden="true" /></span>{formatTimestamp(event.timestamp)}</td>
             <td className="center-column"><span className={event.kind === "buy" ? "tag buy" : "tag sell"}>{event.kind === "buy" ? "COMPRA" : "VENTA"}</span></td>
             <td className="center-column">{event.location ?? event.terminalId ?? "—"}</td>
             <td className="commodity-cell center-column">{event.commodityGuid ? <>{commodityNames[event.commodityGuid]?.trim() || event.commodityName || "Mercancía desconocida"}<small className="guid-subline" title={event.commodityGuid}>{event.commodityGuid.slice(0, 8)}</small></> : "—"}</td>
             <td className="numeric-column">{format(event.scu)} <small>SCU</small></td><td className="numeric-column">{event.scu && event.amountUec !== null ? formatUec(event.amountUec / event.scu) : "—"} <small>UEC</small></td><td className="numeric-column">{formatUec(event.amountUec)} <small>UEC</small></td>
-            {section === "dashboard" && <td><select className="category-select" aria-label={`Clasificar transacción ${event.timestamp ?? event.id}`} value={event.activityCategory ?? "sin_clasificar"} onChange={eventTarget => updateCategory(event.id, eventTarget.target.value as ActivityCategory)}><option value="sin_clasificar">Sin clasificar</option>{CATEGORIES.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}</select></td>}{currentImportSession && <td>{importableEvents.some(candidate => candidate.id === event.id) ? <input type="checkbox" aria-label={`Importar transacción ${event.timestamp ?? event.id}`} checked={Boolean(importSelection[event.id])} onChange={change => setImportSelection(current => ({...current,[event.id]:change.target.checked}))}/> : "—"}</td>}
+            {section === "dashboard" && <td><select className="category-select" aria-label={`Clasificar transacción ${event.timestamp ?? event.id}`} value={event.activityCategory ?? "sin_clasificar"} onChange={eventTarget => updateCategory(event.id, eventTarget.target.value as ActivityCategory)}><option value="sin_clasificar">Sin clasificar</option>{CATEGORIES.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}</select></td>}{section === "dashboard" && <td className="imported-column">{importedEventIds.includes(event.id) ? <span className="imported-check" title="Transacción importada correctamente" aria-label="Importada">✓</span> : <span className="not-imported" aria-label="No importada">—</span>}</td>}{currentImportSession && <td>{importableEvents.some(candidate => candidate.id === event.id) ? <input type="checkbox" aria-label={`Importar transacción ${event.timestamp ?? event.id}`} checked={Boolean(importSelection[event.id])} onChange={change => setImportSelection(current => ({...current,[event.id]:change.target.checked}))}/> : "—"}</td>}
           </tr>)}</tbody></table>
           {visibleEvents.length > 0 && <div className="pagination" aria-label="Paginación del historial"><span>{(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, visibleEvents.length)} de {visibleEvents.length}</span><div><button disabled={currentPage === 1} onClick={() => setCurrentPage(page => Math.max(1, page - 1))}>Anterior</button><strong>Página {currentPage} de {totalPages}</strong><button disabled={currentPage === totalPages} onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))}>Siguiente</button></div></div>}
           {visibleEvents.length === 0 && <div className="empty">{section === "dashboard" ? "Todavía no hay transacciones detectadas. Se mostrarán aquí al recuperar el historial o detectar nuevas operaciones." : "Todavía no hay registros clasificados en esta actividad."}</div>}

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { parseCommerceLine, ACTIVITY_CATEGORIES, type ActivityCategory, type CommerceEvent } from "../domain/commerce";
 import { UpdateNotice } from "./UpdateNotice";
 
@@ -25,7 +24,7 @@ export function App() {
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
   const [telemetryMessage, setTelemetryMessage] = useState("Telemetría sin configurar");
   const [companionLinked, setCompanionLinked] = useState(false);
-  const [companionPairing, setCompanionPairing] = useState<{ pairingId: string; userCode: string; pollSecret: string; verificationUrl: string; expiresAt: string } | null>(null);
+  const [companionPairing, setCompanionPairing] = useState<{ pairingId: string; userCode: string; pollSecret: string; expiresAt: string } | null>(null);
   const [companionPairingMessage, setCompanionPairingMessage] = useState("");
   const [companionImportSessions, setCompanionImportSessions] = useState<{ id: string; activity_type: string; created_at: string; expires_at: string }[]>([]);
   const [importSelection, setImportSelection] = useState<Record<string, boolean>>({});
@@ -158,7 +157,7 @@ export function App() {
     setError("");
     setCompanionPairingMessage("Generando código de vinculación…");
     try {
-      const result = await invoke<{ pairingId: string; userCode: string; pollSecret: string; verificationUrl: string; expiresAt: string }>("start_companion_pairing");
+      const result = await invoke<{ pairingId: string; userCode: string; pollSecret: string; expiresAt: string }>("start_companion_pairing");
       setCompanionPairing(result);
       setCompanionPairingMessage("Introduce el código en Starlight Corporation para autorizar este equipo.");
     } catch (reason) {
@@ -176,30 +175,6 @@ export function App() {
       setCompanionPairingMessage("Dispositivo desvinculado.");
     } catch (reason) {
       setError(String(reason));
-    }
-  }
-
-  async function copyCompanionVerificationLink() {
-    if (!companionPairing) return;
-    try {
-      await navigator.clipboard.writeText(companionPairing.verificationUrl);
-      setCompanionPairingMessage("Enlace copiado. Ábrelo en el navegador donde tienes iniciada tu sesión de Starlight Corporation.");
-    } catch {
-      setCompanionPairingMessage("Copia manualmente el enlace mostrado en el campo inferior.");
-    }
-  }
-
-  async function openCompanionVerificationLink() {
-    if (!companionPairing) return;
-    try {
-      const verificationUrl = new URL(companionPairing.verificationUrl);
-      if (verificationUrl.protocol !== "https:" || !verificationUrl.searchParams.has("companion_link")) {
-        throw new Error("El enlace de vinculación recibido no es válido.");
-      }
-      await openUrl(verificationUrl.toString());
-      setCompanionPairingMessage("Perfil abierto en el navegador. El código se rellenará automáticamente; inicia sesión si es necesario y confirma la vinculación.");
-    } catch (reason) {
-      setCompanionPairingMessage(String(reason));
     }
   }
 
@@ -350,14 +325,9 @@ export function App() {
         {companionLinked ? <div className="companion-link-state"><span className="companion-link-dot" /> DISPOSITIVO VINCULADO <button type="button" className="companion-secondary" onClick={unlinkCompanion}>DESVINCULAR</button></div> : <button type="button" className="companion-primary" onClick={beginCompanionPairing} disabled={Boolean(companionPairing)}>VINCULAR CON STARLIGHT CORPORATION</button>}
         {companionPairing && <div className="companion-pairing-card">
           <span className="companion-pairing-label">CÓDIGO DE VINCULACIÓN</span>
-          <strong>{companionPairing.userCode.match(/.{1,5}/g)?.join("-") ?? companionPairing.userCode}</strong>
-          <p>Pulsa «ABRIR PERFIL» para abrir Starlight Corporation en tu navegador con el código ya cargado. Solo tendrás que confirmar la vinculación. También puedes copiar el código manualmente. Caduca en 10 minutos.</p>
-          <div className="companion-pairing-actions">
-            <button type="button" className="companion-primary" onClick={openCompanionVerificationLink}>ABRIR PERFIL PARA VINCULAR</button>
-            <button type="button" className="companion-secondary" onClick={copyCompanionCode}>COPIAR CÓDIGO</button>
-            <button type="button" className="companion-secondary" onClick={copyCompanionVerificationLink}>COPIAR ENLACE</button>
-          </div>
-          <input readOnly value={companionPairing.verificationUrl} aria-label="Enlace de vinculación"/>
+          <strong>{companionPairing.userCode}</strong>
+          <p>Copia este código y pégalo en el apartado «Integración con Starlight App» de tu perfil web. Caduca en 10 minutos.</p>
+          <button type="button" className="companion-secondary" onClick={copyCompanionCode}>COPIAR CÓDIGO</button>
         </div>}
         {companionPairingMessage && <p className="companion-feedback" role="status">{companionPairingMessage}</p>}
       </div>

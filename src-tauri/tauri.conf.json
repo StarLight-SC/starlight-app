@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Starlight Companion",
+  "productName": "Starlight Corporation App",
   "version": "0.4.7",
   "identifier": "com.starlightsc.companion",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Starlight Companion",
+        "title": "Starlight Corporation App",
         "width": 1280,
         "height": 860,
         "minWidth": 900,
@@ -37,7 +37,7 @@
       "icons/128x128.png",
       "icons/128x128@2x.png"
     ],
-    "shortDescription": "Monitor local de Star Citizen Game.log",
+    "shortDescription": "Aplicación de Star Light Corporation para Star Citizen",
     "category": "Utility",
     "createUpdaterArtifacts": false
   },

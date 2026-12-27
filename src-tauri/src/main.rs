@@ -505,7 +505,7 @@ const COMPANION_API_BASE: &str = match option_env!("STARLIGHT_CORPORATION_API_UR
 };
 const COMPANION_CREDENTIAL_USER: &str = "corporation-device-token";
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CompanionPairingStart {
     pairing_id: String,
@@ -522,7 +522,7 @@ struct CompanionPairingPoll {
     device_token: Option<String>,
 }
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 struct CompanionPendingSession {
     id: String,
     activity_type: String,

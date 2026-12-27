@@ -149,10 +149,6 @@ export function App() {
         const sessions = await invoke<{ id: string; activity_type: string; created_at: string; expires_at: string }[]>("get_companion_pending_imports");
         if (active) {
           setCompanionImportSessions(sessions);
-          setImportSelection(current => {
-            const validIds = new Set(sessions.map(session => session.id));
-            return Object.fromEntries(Object.entries(current).filter(([id]) => validIds.has(id)));
-          });
         }
       } catch {
         if (active) setCompanionLinked(false);
@@ -247,10 +243,17 @@ export function App() {
     return sourceEvents.filter(event => event.activityCategory === section);
   }, [sourceEvents, section]);
 
+  // La API usa claves técnicas; la navegación de la aplicación usa las categorías visibles en español.
+  const companionSectionByActivity: Record<string, ActivityCategory> = {
+    commerce: "comercio",
+    terrestrial_mining: "mineria_terrestre",
+    space_mining: "mineria_espacial",
+    salvaging: "salvamento"
+  };
   // Una solicitud solo se atiende dentro de la pestaña del módulo que la originó.
   const currentImportSession = section === "dashboard" || section === "ajustes"
     ? null
-    : companionImportSessions.find(session => session.activity_type === section) ?? null;
+    : companionImportSessions.find(session => companionSectionByActivity[session.activity_type] === section) ?? null;
   const importableEvents = useMemo(() => {
     if (!currentImportSession) return [];
     return visibleEvents.filter(event => currentImportSession.activity_type === "commerce" || event.kind === "sell");

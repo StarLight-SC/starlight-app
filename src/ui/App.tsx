@@ -227,7 +227,7 @@ export function App() {
           {visibleEvents.length === 0 && <div className="empty">{section === "dashboard" ? "Todavía no hay transacciones detectadas. Se mostrarán aquí al recuperar el historial o detectar nuevas operaciones." : "Todavía no hay registros clasificados en esta actividad."}</div>}
         </div>
       </section>
-      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.14 <span>·</span> PROCESAMIENTO LOCAL</footer>
+      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.15 <span>·</span> PROCESAMIENTO LOCAL</footer>
     </>}
   </main>;
 }

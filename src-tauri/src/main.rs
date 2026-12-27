@@ -44,7 +44,7 @@ fn current_balance(location: &Arc<Mutex<Option<CachedLocation>>>) -> Option<i64>
 
 fn commerce_amount(line: &str, kind: &str) -> Option<i64> {
     let field = if kind == "buy" { "price[" } else { "amount[" };
-    let value = line.split_once(field)?.1.split(']')?.0.trim().parse::<f64>().ok()?;
+    let value = line.split_once(field)?.1.split(']').next()?.trim().parse::<f64>().ok()?;
     if value <= 0.0 { None } else { Some(value.round() as i64) }
 }
 

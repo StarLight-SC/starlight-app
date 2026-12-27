@@ -29,7 +29,7 @@ export function App() {
   const [companionPairingMessage, setCompanionPairingMessage] = useState("");
   const [companionImportSessions, setCompanionImportSessions] = useState<{ id: string; activity_type: string; created_at: string; expires_at: string }[]>([]);
   const [importSelection, setImportSelection] = useState<Record<string, boolean>>({});
-  const [importFeedback, setImportFeedback] = useState("");
+  const [importFeedback, setImportFeedback] = useState<{ message: string; section: string } | null>(null);
   const [importedEventIds, setImportedEventIds] = useState<string[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(IMPORTED_EVENTS_KEY) ?? "[]");
@@ -56,6 +56,11 @@ export function App() {
 
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(events)); }, [events]);
   useEffect(() => { localStorage.setItem(IMPORTED_EVENTS_KEY, JSON.stringify(importedEventIds)); }, [importedEventIds]);
+  useEffect(() => {
+    if (!importFeedback) return;
+    const timeout = window.setTimeout(() => setImportFeedback(null), 6000);
+    return () => window.clearTimeout(timeout);
+  }, [importFeedback]);
 
   useEffect(() => {
     let active = true;
@@ -215,7 +220,7 @@ export function App() {
     const selectedIds = Object.entries(importSelection).filter(([, selected]) => selected).map(([id]) => id);
     const selectedEvents = events.filter(event => selectedIds.includes(event.id) && !importedEventIds.includes(event.id) && (sessionType === "commerce" || event.kind === "sell"));
     if (!selectedEvents.length) {
-      setImportFeedback("Selecciona al menos una transacción para compartir.");
+      setImportFeedback({ message: "Selecciona al menos una transacción para compartir.", section });
       return;
     }
     const records = selectedEvents.map(event => ({
@@ -235,9 +240,9 @@ export function App() {
       setImportedEventIds(current => [...new Set([...current, ...selectedEvents.map(event => event.id)])]);
       setCompanionImportSessions(current => current.filter(session => session.id !== sessionId));
       setImportSelection({});
-      setImportFeedback(records.length + " transacciones enviadas correctamente a la web.");
+      setImportFeedback({ message: records.length + " transacciones enviadas correctamente a la web.", section });
     } catch (reason) {
-      setImportFeedback("No se pudo enviar la selección: " + String(reason));
+      setImportFeedback({ message: "No se pudo enviar la selección: " + String(reason), section });
     }
   }
 
@@ -247,7 +252,7 @@ export function App() {
       setCompanionImportSessions(current => current.filter(session => session.id !== sessionId));
       setImportSelection({});
     } catch (reason) {
-      setImportFeedback("No se pudo rechazar la solicitud: " + String(reason));
+      setImportFeedback({ message: "No se pudo rechazar la solicitud: " + String(reason), section });
     }
   }
 
@@ -391,7 +396,7 @@ export function App() {
       <section className="panel activity-panel">
         <div className="panel-heading">
           <div><h3>{section === "dashboard" ? "TRANSACCIONES DETECTADAS" : "REGISTROS DE ACTIVIDAD"}</h3><p>Historial local · últimos 7 días</p>
-            {importFeedback && <p className={`companion-inline-feedback ${importFeedback.startsWith("No se pudo") ? "is-error" : "is-success"}`} role="status" aria-live="polite">{importFeedback.startsWith("No se pudo") ? "!" : "✓"} {importFeedback}</p>}
+            {importFeedback?.section === section && <p className={`companion-inline-feedback ${importFeedback.message.startsWith("No se pudo") ? "is-error" : "is-success"}`} role="status" aria-live="polite">{importFeedback.message.startsWith("No se pudo") ? "!" : "✓"} {importFeedback.message}</p>}
           </div>
           <div className="panel-heading-actions">
             {currentImportSession && <div className="companion-inline-actions">

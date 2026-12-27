@@ -242,16 +242,19 @@ export function App() {
     () => [...events].sort((left, right) => (right.timestamp ?? "").localeCompare(left.timestamp ?? "")),
     [events]
   );
-  const currentImportSession = companionImportSessions[0] ?? null;
-  const importableEvents = useMemo(() => {
-    if (!currentImportSession) return [];
-    return sourceEvents.filter(event => currentImportSession.activity_type === "commerce" || event.kind === "sell");
-  }, [sourceEvents, currentImportSession]);
-
   const visibleEvents = useMemo(() => {
     if (section === "dashboard" || section === "ajustes") return sourceEvents;
     return sourceEvents.filter(event => event.activityCategory === section);
   }, [sourceEvents, section]);
+
+  // Una solicitud solo se atiende dentro de la pestaña del módulo que la originó.
+  const currentImportSession = section === "dashboard" || section === "ajustes"
+    ? null
+    : companionImportSessions.find(session => session.activity_type === section) ?? null;
+  const importableEvents = useMemo(() => {
+    if (!currentImportSession) return [];
+    return visibleEvents.filter(event => currentImportSession.activity_type === "commerce" || event.kind === "sell");
+  }, [visibleEvents, currentImportSession]);
 
   const totalPages = Math.max(1, Math.ceil(visibleEvents.length / PAGE_SIZE));
   const pageEvents = visibleEvents.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -360,41 +363,32 @@ export function App() {
       </section>
       {section === "dashboard" && <section className="intro"><span className="eyebrow">CENTRO DE ACTIVIDAD</span><h2>Actividad reciente</h2><p>Todas las transacciones detectadas en Game.log. Clasifica cada registro desde el desplegable solo si quieres compartirlo en una actividad.</p></section>}
       {section !== "dashboard" && <section className="intro section-intro"><span className="eyebrow">ACTIVIDAD CLASIFICADA</span><h2>{navItems.find(item => item.value === section)?.label}</h2><p>Registros asignados a esta actividad.</p></section>}
-      {companionImportSessions.length > 0 && <section className="companion-import-panel">
-        <div className="companion-import-heading"><div><span className="eyebrow">SOLICITUD WEB</span><h3>IMPORTAR A {categoryLabels[companionImportSessions[0].activity_type as keyof typeof categoryLabels] ?? "ACTIVIDAD"}</h3><p>{companionImportSessions[0].activity_type === "commerce" ? "Selecciona las compras y ventas que pertenecen a este viaje." : "Selecciona las ventas vinculadas a esta actividad. Los datos de extracción o refinado que no aparecen en Game.log se completan manualmente en la web."}</p></div><span className="companion-import-count">{companionImportSessions.length} PENDIENTE{companionImportSessions.length===1?"":"S"}</span></div>
-        <div className="companion-import-list">
-          {importableEvents.slice(0,200).map(event => <label key={event.id} className="companion-import-row">
-            <input type="checkbox" checked={Boolean(importSelection[event.id])} onChange={change => setImportSelection(current => ({...current,[event.id]:change.target.checked}))}/>
-            <span className={event.kind==="buy"?"buy":"sell"}>{event.kind==="buy"?"COMPRA":"VENTA"}</span>
-            <span className="companion-import-name">{commodityNames[event.commodityGuid ?? ""]?.trim() || event.commodityName || "Mercancía desconocida"}</span>
-            <span>{format(event.scu)} SCU</span>
-            <strong>{format(event.amountUec)} UEC</strong>
-            <i className={event.verified?"verified":"unverified"} title={event.verified?"Verificada":"Sin verificar"}/>
-          </label>)}
-          {importableEvents.length===0 && <p>{currentImportSession?.activity_type === "commerce" ? "No hay compras o ventas locales disponibles para importar." : "No hay ventas locales disponibles para importar. La extracción minera y el salvamento no siempre generan eventos verificables en Game.log."}</p>}
-        </div>
-        <div className="companion-import-actions">
-          <span>{Object.values(importSelection).filter(Boolean).length} seleccionadas</span>
-          <button type="button" className="companion-secondary" onClick={()=>rejectCompanionImport(companionImportSessions[0].id)}>RECHAZAR</button>
-          <button type="button" className="companion-primary" onClick={()=>sendCompanionImport(companionImportSessions[0].id)}>ENVIAR SELECCIÓN</button>
-        </div>
-      </section>}
+
       <section className="panel activity-panel">
         <div className="panel-heading">
-          <div><h3>{section === "dashboard" ? "TRANSACCIONES DETECTADAS" : "REGISTROS DE ACTIVIDAD"}</h3><p>Historial local · últimos 7 días</p></div>
-          <div className={`game-log-status ${watching ? "is-detected" : "is-waiting"}`} role="status" aria-label={watching ? "Game.log activo" : "Game.log en espera"}>
-            <span className="game-log-status-dot" aria-hidden="true" />
-            <span>GAME.LOG</span>
+          <div><h3>{section === "dashboard" ? "TRANSACCIONES DETECTADAS" : "REGISTROS DE ACTIVIDAD"}</h3><p>Historial local · últimos 7 días</p>
+            {currentImportSession && <p className="companion-inline-request"><span className="eyebrow">SOLICITUD WEB · {categoryLabels[currentImportSession.activity_type] ?? "ACTIVIDAD"}</span> Selecciona las filas que quieras importar. {importableEvents.length} registros disponibles.</p>}
+          </div>
+          <div className="panel-heading-actions">
+            {currentImportSession && <div className="companion-inline-actions">
+              <span>{importableEvents.filter(event => importSelection[event.id]).length} seleccionadas</span>
+              <button type="button" className="companion-secondary" onClick={()=>rejectCompanionImport(currentImportSession.id)}>RECHAZAR</button>
+              <button type="button" className="companion-primary" disabled={!importableEvents.some(event => importSelection[event.id])} onClick={()=>sendCompanionImport(currentImportSession.id)}>ENVIAR SELECCIÓN</button>
+            </div>}
+            <div className={`game-log-status ${watching ? "is-detected" : "is-waiting"}`} role="status" aria-label={watching ? "Game.log activo" : "Game.log en espera"}>
+              <span className="game-log-status-dot" aria-hidden="true" />
+              <span>GAME.LOG</span>
+            </div>
           </div>
         </div>
-        <div className="table-wrap"><table><thead><tr><th className="center-column">FECHA · HORA</th><th className="center-column">TIPO</th><th className="center-column">LUGAR</th><th className="center-column">MERCANCÍA</th><th className="numeric-column">CANTIDAD</th><th className="numeric-column">IMPORTE / SCU</th><th className="numeric-column">IMPORTE TOTAL</th>{section === "dashboard" && <th>CLASIFICAR</th>}</tr></thead>
+        <div className="table-wrap"><table><thead><tr><th className="center-column">FECHA · HORA</th><th className="center-column">TIPO</th><th className="center-column">LUGAR</th><th className="center-column">MERCANCÍA</th><th className="numeric-column">CANTIDAD</th><th className="numeric-column">IMPORTE / SCU</th><th className="numeric-column">IMPORTE TOTAL</th>{section === "dashboard" && <th>CLASIFICAR</th>}{currentImportSession && <th>IMPORTAR</th>}</tr></thead>
           <tbody>{pageEvents.map(event => <tr key={event.id}>
             <td className="timestamp-cell center-column"><span className="verification-state" title={event.verified ? "Transacción verificada mediante telemetría" : "Transacción detectada, sin verificación de telemetría"} aria-label={event.verified ? "Verificada" : "Sin verificar"}><span className={`verification-dot ${event.verified ? "is-verified" : "is-unverified"}`} aria-hidden="true" /></span>{formatTimestamp(event.timestamp)}</td>
             <td className="center-column"><span className={event.kind === "buy" ? "tag buy" : "tag sell"}>{event.kind === "buy" ? "COMPRA" : "VENTA"}</span></td>
             <td className="center-column">{event.location ?? event.terminalId ?? "—"}</td>
             <td className="commodity-cell center-column">{event.commodityGuid ? <>{commodityNames[event.commodityGuid]?.trim() || event.commodityName || "Mercancía desconocida"}<small className="guid-subline" title={event.commodityGuid}>{event.commodityGuid.slice(0, 8)}</small></> : "—"}</td>
             <td className="numeric-column">{format(event.scu)} <small>SCU</small></td><td className="numeric-column">{event.scu && event.amountUec !== null ? format(event.amountUec / event.scu) : "—"} <small>UEC</small></td><td className="numeric-column">{format(event.amountUec)} <small>UEC</small></td>
-            {section === "dashboard" && <td><select className="category-select" aria-label={`Clasificar transacción ${event.timestamp ?? event.id}`} value={event.activityCategory ?? "sin_clasificar"} onChange={eventTarget => updateCategory(event.id, eventTarget.target.value as ActivityCategory)}><option value="sin_clasificar">Sin clasificar</option>{CATEGORIES.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}</select></td>}
+            {section === "dashboard" && <td><select className="category-select" aria-label={`Clasificar transacción ${event.timestamp ?? event.id}`} value={event.activityCategory ?? "sin_clasificar"} onChange={eventTarget => updateCategory(event.id, eventTarget.target.value as ActivityCategory)}><option value="sin_clasificar">Sin clasificar</option>{CATEGORIES.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}</select></td>}{currentImportSession && <td>{importableEvents.some(candidate => candidate.id === event.id) ? <input type="checkbox" aria-label={`Importar transacción ${event.timestamp ?? event.id}`} checked={Boolean(importSelection[event.id])} onChange={change => setImportSelection(current => ({...current,[event.id]:change.target.checked}))}/> : "—"}</td>}
           </tr>)}</tbody></table>
           {visibleEvents.length > 0 && <div className="pagination" aria-label="Paginación del historial"><span>{(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, visibleEvents.length)} de {visibleEvents.length}</span><div><button disabled={currentPage === 1} onClick={() => setCurrentPage(page => Math.max(1, page - 1))}>Anterior</button><strong>Página {currentPage} de {totalPages}</strong><button disabled={currentPage === totalPages} onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))}>Siguiente</button></div></div>}
           {visibleEvents.length === 0 && <div className="empty">{section === "dashboard" ? "Todavía no hay transacciones detectadas. Se mostrarán aquí al recuperar el historial o detectar nuevas operaciones." : "Todavía no hay registros clasificados en esta actividad."}</div>}

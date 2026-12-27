@@ -245,10 +245,6 @@ export function App() {
     () => [...events].sort((left, right) => (right.timestamp ?? "").localeCompare(left.timestamp ?? "")),
     [events]
   );
-  const visibleEvents = useMemo(() => {
-    if (section === "dashboard" || section === "ajustes") return sourceEvents;
-    return sourceEvents.filter(event => event.activityCategory === section);
-  }, [sourceEvents, section]);
 
   // La API usa claves técnicas; la navegación de la aplicación usa las categorías visibles en español.
   const companionSectionByActivity: Record<string, ActivityCategory> = {
@@ -261,6 +257,12 @@ export function App() {
   const currentImportSession = section === "dashboard" || section === "ajustes"
     ? null
     : companionImportSessions.find(session => companionSectionByActivity[session.activity_type] === section) ?? null;
+
+  // Mientras existe una solicitud, mostrar las transacciones locales elegibles aunque sigan sin clasificar.
+  const visibleEvents = useMemo(() => {
+    if (section === "dashboard" || section === "ajustes" || currentImportSession) return sourceEvents;
+    return sourceEvents.filter(event => event.activityCategory === section);
+  }, [sourceEvents, section, currentImportSession]);
   const importableEvents = useMemo(() => {
     if (!currentImportSession) return [];
     return visibleEvents.filter(event => currentImportSession.activity_type === "commerce" || event.kind === "sell");

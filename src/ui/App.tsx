@@ -226,9 +226,9 @@ export function App() {
       await invoke("complete_companion_import_session", { sessionId, records });
       setCompanionImportSessions(current => current.filter(session => session.id !== sessionId));
       setImportSelection({});
-      setCompanionPairingMessage(records.length + " transacciones enviadas a la web. Revisa y completa los campos que falten.");
+      setImportFeedback(records.length + " transacciones enviadas correctamente a la web.");
     } catch (reason) {
-      setCompanionPairingMessage(String(reason));
+      setImportFeedback("No se pudo enviar la selección: " + String(reason));
     }
   }
 
@@ -238,7 +238,7 @@ export function App() {
       setCompanionImportSessions(current => current.filter(session => session.id !== sessionId));
       setImportSelection({});
     } catch (reason) {
-      setCompanionPairingMessage(String(reason));
+      setImportFeedback("No se pudo rechazar la solicitud: " + String(reason));
     }
   }
 

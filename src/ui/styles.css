@@ -96,3 +96,22 @@
 .activity-panel .timestamp-cell{font-size:13px}
 .summary-item:nth-child(1) strong{font-size:18px}
 .summary-item:nth-child(2) strong{font-size:clamp(15px,calc(1.35vw - 1px),19px)}
+
+
+/* Estado discreto del Game.log en la cabecera de transacciones */
+.game-log-status{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;margin:0 6px 0 16px;padding:7px 10px;border:1px solid #3c3328;border-radius:6px;background:#151411;color:#d0b38b;font-size:10px;font-weight:700;letter-spacing:1px;white-space:nowrap}
+.game-log-status-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#df963b;box-shadow:0 0 8px #df963b66}
+.game-log-status.is-detected{color:#69d5a5;border-color:#285744;background:#101b17}
+.game-log-status.is-detected .game-log-status-dot{background:#45d59a;box-shadow:0 0 9px #45d59a88}
+.game-log-status.is-waiting{color:#e0a14d;border-color:#604323;background:#1a1510}
+@media(max-width:600px){.panel-heading{align-items:flex-start;flex-direction:column}.game-log-status{margin:8px 0 0}}
+
+/* Confirmación individual de transacciones */
+.verification-state{display:inline-flex;align-items:center;justify-content:center;width:12px;height:12px;margin-right:8px;vertical-align:middle}
+.verification-dot{display:block;width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 2px #151719}
+.verification-dot.is-verified{background:#45d59a;box-shadow:0 0 7px #45d59a88}
+.verification-dot.is-unverified{background:#df963b;box-shadow:0 0 6px #df963b66}
+.activity-panel .timestamp-cell{white-space:nowrap}
+
+/* Formato uniforme: punto de miles y coma decimal */
+.activity-panel .numeric-column,.summary-item strong{font-variant-numeric:tabular-nums}

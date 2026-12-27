@@ -10,6 +10,7 @@ type VerifiedCommercePayload = { line: string; line_number: number; location: st
 type MonitorStatus = { running: boolean; watching: boolean; path: string };
 type GameMetadata = { gameVersion?: string | null; game_version?: string | null; username?: string | null };
 type Section = "dashboard" | ActivityCategory | "ajustes";
+type TrackedCommerceEvent = CommerceEvent & { capturedAt?: number; verified?: boolean };
 const DEFAULT_LOG_PATH = "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE\\Game.log";
 const HISTORY_KEY = "starlight.commerceHistory";
 const CATEGORIES = ACTIVITY_CATEGORIES.filter(item => item.value !== "sin_clasificar");
@@ -24,12 +25,12 @@ export function App() {
   const [telemetryMessage, setTelemetryMessage] = useState("Telemetría sin configurar");
   const [balance, setBalance] = useState<number | null>(null);
   const [metadata, setMetadata] = useState<GameMetadata>({ gameVersion: null, username: null });
-  const [events, setEvents] = useState<CommerceEvent[]>(() => {
+  const [events, setEvents] = useState<TrackedCommerceEvent[]>(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]") as (CommerceEvent & { capturedAt?: number })[];
+      const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]") as TrackedCommerceEvent[];
       const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
       return saved.filter(item => (item.capturedAt ?? 0) >= cutoff)
-        .map(item => ({ ...item, activityCategory: item.activityCategory ?? "sin_clasificar" }))
+        .map(item => ({ ...item, activityCategory: item.activityCategory ?? "sin_clasificar", verified: item.verified === true || Boolean(item.location) }))
         .slice(0, 3000);
     } catch { return []; }
   });
@@ -48,12 +49,12 @@ export function App() {
     if (!parsed.length) return;
     setEvents(current => {
       const known = new Set(current.map(item => `${item.timestamp ?? ""}|${item.kind}|${item.raw}`));
-      const additions: CommerceEvent[] = [];
+      const additions: TrackedCommerceEvent[] = [];
       for (const event of parsed) {
         const key = `${event.timestamp ?? ""}|${event.kind}|${event.raw}`;
         if (known.has(key)) continue;
         known.add(key);
-        additions.push({ ...event, id: `log-${event.timestamp ?? "unknown"}-${event.sourceLine}`, capturedAt: Date.now() } as CommerceEvent & { capturedAt: number });
+        additions.push({ ...event, id: `log-${event.timestamp ?? "unknown"}-${event.sourceLine}`, capturedAt: Date.now(), verified: false });
       }
       return [...additions, ...current]
         .filter(item => ((item as CommerceEvent & { capturedAt?: number }).capturedAt ?? Date.now()) >= Date.now() - 7 * 24 * 60 * 60 * 1000)
@@ -75,11 +76,11 @@ export function App() {
         }));
         unlisten.push(await listen<number>("telemetry-balance", ({ payload }) => { if (active) setBalance(payload); }));
         unlisten.push(await listen<VerifiedCommercePayload>("game-log-commerce-verified", ({ payload }) => {
-          if (!active || !payload.location) return;
+          if (!active) return;
           const parsed = parseCommerceLine(payload.line, payload.line_number);
           if (!parsed) return;
           setEvents(current => current.map(event => event.raw === parsed.raw && event.kind === parsed.kind && event.timestamp === parsed.timestamp
-            ? { ...event, location: payload.location } : event));
+            ? { ...event, verified: true, location: payload.location ?? event.location } : event));
         }));
         unlisten.push(await listen<string>("telemetry-status", ({ payload }) => { if (active) setTelemetryMessage(payload); }));
         const status = await invoke<MonitorStatus>("get_monitor_status");
@@ -119,7 +120,7 @@ export function App() {
 
   const purchases = sourceEvents.filter(event => event.kind === "buy").reduce((sum, event) => sum + (event.amountUec ?? 0), 0);
   const sales = sourceEvents.filter(event => event.kind === "sell").reduce((sum, event) => sum + (event.amountUec ?? 0), 0);
-  const format = (value: number | null) => value === null ? "—" : new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 }).format(value);
+  const format = (value: number | null) => value === null ? "—" : new Intl.NumberFormat("de-DE", { useGrouping: true, maximumFractionDigits: 2 }).format(value);
   const formatTimestamp = (value: string | null) => {
     if (!value) return "—";
     const normalized = value.includes("T") ? value : value.replace(" ", "T") + ":00Z";
@@ -206,10 +207,14 @@ export function App() {
       <section className="panel activity-panel">
         <div className="panel-heading">
           <div><h3>{section === "dashboard" ? "TRANSACCIONES DETECTADAS" : "REGISTROS DE ACTIVIDAD"}</h3><p>Historial local · últimos 7 días</p></div>
+          <div className={`game-log-status ${watching ? "is-detected" : "is-waiting"}`} role="status" title={monitorMessage}>
+            <span className="game-log-status-dot" aria-hidden="true" />
+            <span>GAME.LOG {watching ? "DETECTADO" : "EN ESPERA"}</span>
+          </div>
         </div>
         <div className="table-wrap"><table><thead><tr><th className="center-column">FECHA · HORA</th><th className="center-column">TIPO</th><th className="center-column">LUGAR</th><th className="center-column">MERCANCÍA</th><th className="numeric-column">CANTIDAD</th><th className="numeric-column">IMPORTE / SCU</th><th className="numeric-column">IMPORTE TOTAL</th>{section === "dashboard" && <th>CLASIFICAR</th>}</tr></thead>
           <tbody>{pageEvents.map(event => <tr key={event.id}>
-            <td className="timestamp-cell center-column">{formatTimestamp(event.timestamp)}</td>
+            <td className="timestamp-cell center-column"><span className="verification-state" title={event.verified ? "Transacción verificada mediante telemetría" : "Transacción detectada, sin verificación de telemetría"} aria-label={event.verified ? "Verificada" : "Sin verificar"}><span className={`verification-dot ${event.verified ? "is-verified" : "is-unverified"}`} aria-hidden="true" /></span>{formatTimestamp(event.timestamp)}</td>
             <td className="center-column"><span className={event.kind === "buy" ? "tag buy" : "tag sell"}>{event.kind === "buy" ? "COMPRA" : "VENTA"}</span></td>
             <td className="center-column">{event.location ?? event.terminalId ?? "—"}</td>
             <td className="commodity-cell center-column">{event.commodityGuid ? <>{commodityNames[event.commodityGuid]?.trim() || event.commodityName || "Mercancía desconocida"}<small className="guid-subline" title={event.commodityGuid}>{event.commodityGuid.slice(0, 8)}</small></> : "—"}</td>
@@ -220,7 +225,7 @@ export function App() {
           {visibleEvents.length === 0 && <div className="empty">{section === "dashboard" ? "Todavía no hay transacciones detectadas. Se mostrarán aquí al recuperar el historial o detectar nuevas operaciones." : "Todavía no hay registros clasificados en esta actividad."}</div>}
         </div>
       </section>
-      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.10 <span>·</span> PROCESAMIENTO LOCAL</footer>
+      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.11 <span>·</span> PROCESAMIENTO LOCAL</footer>
     </>}
   </main>;
 }

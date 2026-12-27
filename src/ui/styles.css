@@ -233,3 +233,20 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .companion-inline-feedback.is-error{border-color:#85502e;background:#261a12;color:#f0b47c!important}
 .import-selection-cell{text-align:center!important}
 .import-selection-cell .imported-check{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#123a2a;border:1px solid #287b55;color:#58e39b;font-size:14px;font-weight:900}
+
+/* Solicitud de importación centrada con pulso lento en los bordes */
+.companion-inline-request{
+  position:relative;isolation:isolate;display:flex!important;align-items:center;justify-content:center;
+  width:min(100%,760px);min-height:74px;margin:14px auto 18px!important;padding:14px 22px!important;
+  text-align:center;border:1px solid #a56d38!important;border-radius:10px!important;
+  background:linear-gradient(110deg,#211a13 0%,#171819 50%,#211a13 100%)!important;
+  box-shadow:0 0 0 1px #a56d3820,inset 0 0 24px #d98a3010;
+  animation:companion-border-pulse 4.8s ease-in-out infinite;
+}
+.companion-inline-request>div{align-items:center!important;gap:4px!important}
+.companion-inline-request .companion-request-icon{flex:0 0 34px}
+@keyframes companion-border-pulse{
+  0%,100%{border-color:#76502f;box-shadow:0 0 0 1px #a56d3820,inset 0 0 18px #d98a3008}
+  50%{border-color:#f0ad69;box-shadow:0 0 0 1px #e39a4e55,0 0 18px #e39a4e25,inset 0 0 25px #d98a301b}
+}
+@media(prefers-reduced-motion:reduce){.companion-inline-request{animation:none}}

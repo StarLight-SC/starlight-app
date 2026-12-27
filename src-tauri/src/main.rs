@@ -388,6 +388,15 @@ fn get_monitor_status(state: State<'_, MonitorState>) -> Result<MonitorStatus, S
 }
 
 #[tauri::command]
+fn get_telemetry_configured() -> bool {
+    keyring::Entry::new(CREDENTIAL_SERVICE, CREDENTIAL_USER)
+        .ok()
+        .and_then(|entry| entry.get_password().ok())
+        .map(|value| !value.trim().is_empty())
+        .unwrap_or(false)
+}
+
+#[tauri::command]
 fn set_telemetry_passphrase(passphrase: String) -> Result<(), String> {
     let value = passphrase.trim();
     if value.is_empty() {
@@ -703,6 +712,7 @@ fn main() {
             get_recent_commerce_events,
             get_game_metadata,
             set_telemetry_passphrase,
+            get_telemetry_configured,
             get_companion_linked,
             start_companion_pairing,
             poll_companion_pairing,

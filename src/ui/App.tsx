@@ -169,7 +169,7 @@ export function App() {
 
   return <main className="shell">
     <header className="topbar">
-      <img className="brand-logo" src="/brand/star-light-corporation.webp" alt="Emblema de Star Light Corporation" />
+      <img className="brand-logo" src="/brand/star-light-corporation.svg" alt="Emblema de Star Light Corporation" />
       <div className="brand-copy"><h1><span>STARLIGHT</span><strong>CORPORATION</strong><em>APP</em></h1></div>
       <nav className="main-nav" aria-label="Navegación principal">
         {navItems.map(item => <button key={item.value} className={section === item.value ? "active" : ""} onClick={() => setSection(item.value)}>{item.label}</button>)}
@@ -220,7 +220,7 @@ export function App() {
           {visibleEvents.length === 0 && <div className="empty">{section === "dashboard" ? "Todavía no hay transacciones detectadas. Se mostrarán aquí al recuperar el historial o detectar nuevas operaciones." : "Todavía no hay registros clasificados en esta actividad."}</div>}
         </div>
       </section>
-      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.7 <span>·</span> PROCESAMIENTO LOCAL</footer>
+      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.8 <span>·</span> PROCESAMIENTO LOCAL</footer>
     </>}
   </main>;
 }

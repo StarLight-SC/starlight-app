@@ -35,40 +35,8 @@ jobs:
       - name: Set up stable Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Create temporary application icon
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          New-Item -ItemType Directory -Force -Path src-tauri/icons | Out-Null
-          $size = 1024
-          $bitmap = New-Object System.Drawing.Bitmap($size, $size)
-          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-          $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-          $graphics.Clear([System.Drawing.Color]::FromArgb(7, 13, 21))
-          $cyan = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(32, 197, 223))
-          $dark = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(11, 21, 34))
-          $outer = [System.Drawing.Point[]]@(
-            [System.Drawing.Point]::new(512, 120),
-            [System.Drawing.Point]::new(870, 512),
-            [System.Drawing.Point]::new(512, 904),
-            [System.Drawing.Point]::new(154, 512)
-          )
-          $inner = [System.Drawing.Point[]]@(
-            [System.Drawing.Point]::new(512, 280),
-            [System.Drawing.Point]::new(730, 512),
-            [System.Drawing.Point]::new(512, 744),
-            [System.Drawing.Point]::new(294, 512)
-          )
-          $graphics.FillPolygon($cyan, $outer)
-          $graphics.FillPolygon($dark, $inner)
-          $bitmap.Save("src-tauri/icons/source.png", [System.Drawing.Imaging.ImageFormat]::Png)
-          $graphics.Dispose()
-          $cyan.Dispose()
-          $dark.Dispose()
-          $bitmap.Dispose()
-
       - name: Generate Tauri icons
-        run: npx tauri icon src-tauri/icons/source.png --output src-tauri/icons
+        run: npx tauri icon src-tauri/icons/source.svg --output src-tauri/icons
 
       - name: Check Tauri backend
         run: cargo check --manifest-path src-tauri/Cargo.toml

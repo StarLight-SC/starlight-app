@@ -23,6 +23,11 @@ export function App() {
   const [error, setError] = useState("");
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
   const [telemetryMessage, setTelemetryMessage] = useState("Telemetría sin configurar");
+  const [companionLinked, setCompanionLinked] = useState(false);
+  const [companionPairing, setCompanionPairing] = useState<{ pairingId: string; userCode: string; pollSecret: string; verificationUrl: string; expiresAt: string } | null>(null);
+  const [companionPairingMessage, setCompanionPairingMessage] = useState("");
+  const [companionImportSessions, setCompanionImportSessions] = useState<{ id: string; activity_type: string; created_at: string; expires_at: string }[]>([]);
+  const [importSelection, setImportSelection] = useState<Record<string, boolean>>({});
   const [balance, setBalance] = useState<number | null>(null);
   const [metadata, setMetadata] = useState<GameMetadata>({ gameVersion: null, username: null });
   const [events, setEvents] = useState<TrackedCommerceEvent[]>(() => {
@@ -101,6 +106,126 @@ export function App() {
     })();
     return () => { active = false; unlisten.forEach(fn => fn()); };
   }, []);
+
+
+  useEffect(() => {
+    if (!companionPairing) return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const linked = await invoke<boolean>("poll_companion_pairing", {
+          pairingId: companionPairing.pairingId,
+          pollSecret: companionPairing.pollSecret
+        });
+        if (active && linked) {
+          setCompanionLinked(true);
+          setCompanionPairing(null);
+          setCompanionPairingMessage("Starlight App se ha vinculado correctamente a tu cuenta.");
+        }
+      } catch (reason) {
+        if (active) setCompanionPairingMessage(String(reason));
+      }
+    };
+    void poll();
+    const timer = window.setInterval(poll, 2500);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [companionPairing]);
+
+  useEffect(() => {
+    if (!companionLinked) { setCompanionImportSessions([]); return; }
+    let active = true;
+    const refresh = async () => {
+      try {
+        const sessions = await invoke<{ id: string; activity_type: string; created_at: string; expires_at: string }[]>("get_companion_pending_imports");
+        if (active) {
+          setCompanionImportSessions(sessions);
+          setImportSelection(current => {
+            const validIds = new Set(sessions.map(session => session.id));
+            return Object.fromEntries(Object.entries(current).filter(([id]) => validIds.has(id)));
+          });
+        }
+      } catch {
+        if (active) setCompanionLinked(false);
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 4000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [companionLinked]);
+
+  async function beginCompanionPairing() {
+    setError("");
+    setCompanionPairingMessage("Generando código de vinculación…");
+    try {
+      const result = await invoke<{ pairingId: string; userCode: string; pollSecret: string; verificationUrl: string; expiresAt: string }>("start_companion_pairing");
+      setCompanionPairing(result);
+      setCompanionPairingMessage("Introduce el código en Starlight Corporation para autorizar este equipo.");
+    } catch (reason) {
+      setCompanionPairingMessage(String(reason));
+    }
+  }
+
+  async function unlinkCompanion() {
+    setError("");
+    try {
+      await invoke("unlink_companion_device");
+      setCompanionLinked(false);
+      setCompanionImportSessions([]);
+      setCompanionPairing(null);
+      setCompanionPairingMessage("Dispositivo desvinculado.");
+    } catch (reason) {
+      setError(String(reason));
+    }
+  }
+
+  async function copyCompanionVerificationLink() {
+    if (!companionPairing) return;
+    try {
+      await navigator.clipboard.writeText(companionPairing.verificationUrl);
+      setCompanionPairingMessage("Enlace copiado. Ábrelo en el navegador donde tienes iniciada tu sesión de Starlight Corporation.");
+    } catch {
+      setCompanionPairingMessage("Copia manualmente el enlace mostrado en el campo inferior.");
+    }
+  }
+
+  async function sendCompanionImport(sessionId: string) {
+    const selectedIds = Object.entries(importSelection).filter(([, selected]) => selected).map(([id]) => id);
+    const selectedEvents = events.filter(event => selectedIds.includes(event.id));
+    if (!selectedEvents.length) {
+      setCompanionPairingMessage("Selecciona al menos una transacción para compartir.");
+      return;
+    }
+    const records = selectedEvents.map(event => ({
+      id: event.id,
+      timestamp: event.timestamp,
+      kind: event.kind,
+      commodityGuid: event.commodityGuid ?? null,
+      commodityName: commodityNames[event.commodityGuid ?? ""]?.trim() || event.commodityName || null,
+      scu: event.scu,
+      amountUec: event.amountUec,
+      location: event.location ?? event.terminalId ?? null,
+      verified: event.verified === true,
+      gameVersion: metadata.gameVersion ?? metadata.game_version ?? null
+    }));
+    try {
+      await invoke("complete_companion_import_session", { sessionId, records });
+      setCompanionImportSessions(current => current.filter(session => session.id !== sessionId));
+      setImportSelection({});
+      setCompanionPairingMessage(records.length + " transacciones enviadas a la web. Revisa y completa los campos que falten.");
+    } catch (reason) {
+      setCompanionPairingMessage(String(reason));
+    }
+  }
+
+  async function rejectCompanionImport(sessionId: string) {
+    try {
+      await invoke("reject_companion_import_session", { sessionId });
+      setCompanionImportSessions(current => current.filter(session => session.id !== sessionId));
+      setImportSelection({});
+    } catch (reason) {
+      setCompanionPairingMessage(String(reason));
+    }
+  }
 
   const sourceEvents = useMemo(
     () => [...events].sort((left, right) => (right.timestamp ?? "").localeCompare(left.timestamp ?? "")),
@@ -193,6 +318,19 @@ export function App() {
         <div className="pathbar"><input aria-label="Contraseña de telemetría" type="password" autoComplete="off" value={telemetryPassphrase} onChange={event => setTelemetryPassphrase(event.target.value)} placeholder="Contraseña de Game Telemetry"/><button onClick={saveTelemetry}>Guardar contraseña</button></div>
         <p className="telemetry-status">{telemetryMessage}{balance !== null ? ` · Saldo: ${format(balance)} UEC` : ""}</p>
       </div>
+      <div className="settings-section companion-settings">
+        <h3>INTEGRACIÓN CON STARLIGHT CORPORATION</h3>
+        <p>Vincula esta instalación con tu cuenta web para recibir solicitudes de importación. Solo se enviarán las transacciones que selecciones expresamente.</p>
+        {companionLinked ? <div className="companion-link-state"><span className="companion-link-dot" /> DISPOSITIVO VINCULADO <button type="button" className="companion-secondary" onClick={unlinkCompanion}>DESVINCULAR</button></div> : <button type="button" className="companion-primary" onClick={beginCompanionPairing} disabled={Boolean(companionPairing)}>VINCULAR CON STARLIGHT CORPORATION</button>}
+        {companionPairing && <div className="companion-pairing-card">
+          <span className="companion-pairing-label">CÓDIGO DE VINCULACIÓN</span>
+          <strong>{companionPairing.userCode.match(/.{1,5}/g)?.join("-") ?? companionPairing.userCode}</strong>
+          <p>Abre el enlace en el navegador donde has iniciado sesión en Starlight Corporation y confirma la vinculación. Caduca en 10 minutos.</p>
+          <input readOnly value={companionPairing.verificationUrl} aria-label="Enlace de vinculación"/>
+          <button type="button" className="companion-secondary" onClick={copyCompanionVerificationLink}>COPIAR ENLACE</button>
+        </div>}
+        {companionPairingMessage && <p className="companion-feedback" role="status">{companionPairingMessage}</p>}
+      </div>
       <div className="settings-section"><h3>ACTUALIZACIONES</h3><p>La comprobación e instalación permanecerán desactivadas hasta configurar el servidor y las claves de firma.</p><UpdateNotice/></div>
       {error && <div className="error">{error}</div>}
     </section> : <>
@@ -206,6 +344,25 @@ export function App() {
       </section>
       {section === "dashboard" && <section className="intro"><span className="eyebrow">CENTRO DE ACTIVIDAD</span><h2>Actividad reciente</h2><p>Todas las transacciones detectadas en Game.log. Clasifica cada registro desde el desplegable solo si quieres compartirlo en una actividad.</p></section>}
       {section !== "dashboard" && <section className="intro section-intro"><span className="eyebrow">ACTIVIDAD CLASIFICADA</span><h2>{navItems.find(item => item.value === section)?.label}</h2><p>Registros asignados a esta actividad.</p></section>}
+      {companionImportSessions.length > 0 && <section className="companion-import-panel">
+        <div className="companion-import-heading"><div><span className="eyebrow">SOLICITUD WEB</span><h3>IMPORTAR A {categoryLabels[companionImportSessions[0].activity_type as keyof typeof categoryLabels] ?? "ACTIVIDAD"}</h3><p>Selecciona las transacciones de los últimos 7 días que quieres compartir.</p></div><span className="companion-import-count">{companionImportSessions.length} PENDIENTE{companionImportSessions.length===1?"":"S"}</span></div>
+        <div className="companion-import-list">
+          {sourceEvents.slice(0,200).map(event => <label key={event.id} className="companion-import-row">
+            <input type="checkbox" checked={Boolean(importSelection[event.id])} onChange={change => setImportSelection(current => ({...current,[event.id]:change}))}/>
+            <span className={event.kind==="buy"?"buy":"sell"}>{event.kind==="buy"?"COMPRA":"VENTA"}</span>
+            <span className="companion-import-name">{commodityNames[event.commodityGuid ?? ""]?.trim() || event.commodityName || "Mercancía desconocida"}</span>
+            <span>{format(event.scu)} SCU</span>
+            <strong>{format(event.amountUec)} UEC</strong>
+            <i className={event.verified?"verified":"unverified"} title={event.verified?"Verificada":"Sin verificar"}/>
+          </label>)}
+          {sourceEvents.length===0 && <p>No hay transacciones locales disponibles para importar.</p>}
+        </div>
+        <div className="companion-import-actions">
+          <span>{Object.values(importSelection).filter(Boolean).length} seleccionadas</span>
+          <button type="button" className="companion-secondary" onClick={()=>rejectCompanionImport(companionImportSessions[0].id)}>RECHAZAR</button>
+          <button type="button" className="companion-primary" onClick={()=>sendCompanionImport(companionImportSessions[0].id)}>ENVIAR SELECCIÓN</button>
+        </div>
+      </section>}
       <section className="panel activity-panel">
         <div className="panel-heading">
           <div><h3>{section === "dashboard" ? "TRANSACCIONES DETECTADAS" : "REGISTROS DE ACTIVIDAD"}</h3><p>Historial local · últimos 7 días</p></div>
@@ -227,7 +384,7 @@ export function App() {
           {visibleEvents.length === 0 && <div className="empty">{section === "dashboard" ? "Todavía no hay transacciones detectadas. Se mostrarán aquí al recuperar el historial o detectar nuevas operaciones." : "Todavía no hay registros clasificados en esta actividad."}</div>}
         </div>
       </section>
-      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.15 <span>·</span> PROCESAMIENTO LOCAL</footer>
+      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.16 <span>·</span> PROCESAMIENTO LOCAL</footer>
     </>}
   </main>;
 }

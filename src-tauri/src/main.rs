@@ -498,6 +498,175 @@ fn telemetry_loop(app: tauri::AppHandle, location_cache: Arc<Mutex<Option<Cached
     });
 }
 
+
+const COMPANION_API_BASE: &str = match option_env!("STARLIGHT_CORPORATION_API_URL") {
+    Some(value) => value,
+    None => "https://starlight-corporation-test-d1.eddiekasatka.workers.dev",
+};
+const COMPANION_CREDENTIAL_USER: &str = "corporation-device-token";
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CompanionPairingStart {
+    pairing_id: String,
+    user_code: String,
+    poll_secret: String,
+    verification_url: String,
+    expires_at: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CompanionPairingPoll {
+    status: String,
+    device_token: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct CompanionPendingSession {
+    id: String,
+    activity_type: String,
+    created_at: String,
+    expires_at: String,
+}
+
+#[derive(serde::Deserialize)]
+struct CompanionPendingResponse {
+    sessions: Vec<CompanionPendingSession>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CompanionImportedRecord {
+    id: String,
+    timestamp: Option<String>,
+    kind: String,
+    commodity_guid: Option<String>,
+    commodity_name: Option<String>,
+    scu: Option<f64>,
+    amount_uec: Option<f64>,
+    location: Option<String>,
+    verified: bool,
+    game_version: Option<String>,
+}
+
+fn companion_credential_entry() -> Result<keyring::Entry, String> {
+    keyring::Entry::new(CREDENTIAL_SERVICE, COMPANION_CREDENTIAL_USER)
+        .map_err(|error| error.to_string())
+}
+
+fn stored_companion_token() -> Option<String> {
+    companion_credential_entry().ok().and_then(|entry| entry.get_password().ok())
+}
+
+async fn companion_error(response: reqwest::Response) -> String {
+    let status = response.status();
+    let body = response.text().await.unwrap_or_default();
+    if let Ok(value) = serde_json::from_str::<serde_json::Value>(&body) {
+        if let Some(message) = value.get("message").and_then(|value| value.as_str()) {
+            return message.to_string();
+        }
+    }
+    format!("La API de Starlight Corporation respondió HTTP {status}.")
+}
+
+#[tauri::command]
+fn get_companion_linked() -> bool {
+    stored_companion_token().is_some()
+}
+
+#[tauri::command]
+async fn start_companion_pairing() -> Result<CompanionPairingStart, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build().map_err(|error| error.to_string())?;
+    let response = client.post(format!("{COMPANION_API_BASE}/api/companion/pairings"))
+        .json(&serde_json::json!({ "deviceLabel": "Starlight App en este equipo" }))
+        .send().await.map_err(|error| format!("No se pudo contactar con Starlight Corporation: {error}"))?;
+    if !response.status().is_success() { return Err(companion_error(response).await); }
+    response.json::<CompanionPairingStart>().await.map_err(|error| format!("Respuesta de vinculación no válida: {error}"))
+}
+
+#[tauri::command]
+async fn poll_companion_pairing(pairing_id: String, poll_secret: String) -> Result<bool, String> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(12))
+        .build().map_err(|error| error.to_string())?;
+    let response = client.get(format!("{COMPANION_API_BASE}/api/companion/pairings/{pairing_id}"))
+        .header("x-pairing-secret", poll_secret)
+        .send().await.map_err(|error| format!("No se pudo comprobar la vinculación: {error}"))?;
+    if !response.status().is_success() { return Err(companion_error(response).await); }
+    let result = response.json::<CompanionPairingPoll>().await.map_err(|error| error.to_string())?;
+    if result.status == "LINKED" {
+        if let Some(token) = result.device_token {
+            companion_credential_entry()?.set_password(&token)
+                .map_err(|error| format!("No se pudo guardar la vinculación en el almacén seguro de Windows: {error}"))?;
+            return Ok(true);
+        }
+        return Ok(stored_companion_token().is_some());
+    }
+    if result.status == "EXPIRED" { return Err("El código ha caducado. Inicia una nueva vinculación.".to_string()); }
+    Ok(false)
+}
+
+#[tauri::command]
+async fn get_companion_pending_imports() -> Result<Vec<CompanionPendingSession>, String> {
+    let token = stored_companion_token().ok_or_else(|| "Starlight App no está vinculada.".to_string())?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build().map_err(|error| error.to_string())?;
+    let response = client.get(format!("{COMPANION_API_BASE}/api/companion/import-sessions/pending"))
+        .bearer_auth(token)
+        .send().await.map_err(|error| format!("No se pudo consultar la API: {error}"))?;
+    if !response.status().is_success() { return Err(companion_error(response).await); }
+    let result = response.json::<CompanionPendingResponse>().await.map_err(|error| error.to_string())?;
+    Ok(result.sessions)
+}
+
+#[tauri::command]
+async fn complete_companion_import_session(session_id: String, records: Vec<CompanionImportedRecord>) -> Result<(), String> {
+    if records.is_empty() || records.len() > 200 { return Err("Selecciona entre 1 y 200 transacciones.".to_string()); }
+    let token = stored_companion_token().ok_or_else(|| "Starlight App no está vinculada.".to_string())?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build().map_err(|error| error.to_string())?;
+    let response = client.post(format!("{COMPANION_API_BASE}/api/companion/import-sessions/{session_id}/complete"))
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "records": records }))
+        .send().await.map_err(|error| format!("No se pudieron enviar las transacciones: {error}"))?;
+    if !response.status().is_success() { return Err(companion_error(response).await); }
+    Ok(())
+}
+
+#[tauri::command]
+async fn reject_companion_import_session(session_id: String) -> Result<(), String> {
+    let token = stored_companion_token().ok_or_else(|| "Starlight App no está vinculada.".to_string())?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build().map_err(|error| error.to_string())?;
+    let response = client.post(format!("{COMPANION_API_BASE}/api/companion/import-sessions/{session_id}/reject"))
+        .bearer_auth(token)
+        .json(&serde_json::json!({}))
+        .send().await.map_err(|error| format!("No se pudo rechazar la solicitud: {error}"))?;
+    if !response.status().is_success() { return Err(companion_error(response).await); }
+    Ok(())
+}
+
+#[tauri::command]
+async fn unlink_companion_device() -> Result<(), String> {
+    let token = stored_companion_token().ok_or_else(|| "Starlight App no está vinculada.".to_string())?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build().map_err(|error| error.to_string())?;
+    let response = client.delete(format!("{COMPANION_API_BASE}/api/companion/device"))
+        .bearer_auth(token)
+        .send().await.map_err(|error| format!("No se pudo desvincular el dispositivo: {error}"))?;
+    if !response.status().is_success() { return Err(companion_error(response).await); }
+    companion_credential_entry()?.delete_credential().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
@@ -534,7 +703,14 @@ fn main() {
             get_monitor_status,
             get_recent_commerce_events,
             get_game_metadata,
-            set_telemetry_passphrase
+            set_telemetry_passphrase,
+            get_companion_linked,
+            start_companion_pairing,
+            poll_companion_pairing,
+            get_companion_pending_imports,
+            complete_companion_import_session,
+            reject_companion_import_session,
+            unlink_companion_device
         ])
         .run(tauri::generate_context!())
         .expect("error while running Starlight Companion");

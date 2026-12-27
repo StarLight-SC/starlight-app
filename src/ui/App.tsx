@@ -204,7 +204,7 @@ export function App() {
         <div className="summary-item"><label>BENEFICIO</label><strong className={benefit >= 0 ? "green" : "red"}>{format(benefit)} <small>UEC</small></strong></div>
         <div className="summary-item"><label>SALDO ACTUAL</label><strong>{balance === null ? "—" : format(balance)} <small>UEC</small></strong></div>
       </section>
-      {section === "dashboard" && <section className="intro"><span className="eyebrow">CENTRO DE ACTIVIDAD</span><h2>Actividad reciente</h2><p>Todas las transacciones detectadas en Game.log. Asigna cada registro a su actividad desde el desplegable.</p></section>}
+      {section === "dashboard" && <section className="intro"><span className="eyebrow">CENTRO DE ACTIVIDAD</span><h2>Actividad reciente</h2><p>Todas las transacciones detectadas en Game.log. Clasifica cada registro desde el desplegable solo si quieres compartirlo en una actividad.</p></section>}
       {section !== "dashboard" && <section className="intro section-intro"><span className="eyebrow">ACTIVIDAD CLASIFICADA</span><h2>{navItems.find(item => item.value === section)?.label}</h2><p>Registros asignados a esta actividad.</p></section>}
       <section className="panel activity-panel">
         <div className="panel-heading">
@@ -227,7 +227,7 @@ export function App() {
           {visibleEvents.length === 0 && <div className="empty">{section === "dashboard" ? "Todavía no hay transacciones detectadas. Se mostrarán aquí al recuperar el historial o detectar nuevas operaciones." : "Todavía no hay registros clasificados en esta actividad."}</div>}
         </div>
       </section>
-      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.13 <span>·</span> PROCESAMIENTO LOCAL</footer>
+      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.14 <span>·</span> PROCESAMIENTO LOCAL</footer>
     </>}
   </main>;
 }

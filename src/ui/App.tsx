@@ -246,6 +246,7 @@ export function App() {
   const purchases = sourceEvents.filter(event => event.kind === "buy").reduce((sum, event) => sum + (event.amountUec ?? 0), 0);
   const sales = sourceEvents.filter(event => event.kind === "sell").reduce((sum, event) => sum + (event.amountUec ?? 0), 0);
   const benefit = sales - purchases;
+  const categoryLabels: Record<string, string> = { commerce: "COMERCIO", terrestrial_mining: "MINERÍA TERRESTRE", space_mining: "MINERÍA ESPACIAL", salvaging: "SALVAMENTO" };
   const format = (value: number | null) => value === null ? "—" : new Intl.NumberFormat("de-DE", { useGrouping: true, maximumFractionDigits: 2 }).format(value);
   const formatTimestamp = (value: string | null) => {
     if (!value) return "—";

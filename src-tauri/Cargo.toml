@@ -1,12 +1,13 @@
 [package]
 name = "starlight-companion"
-version = "0.4.7"
+version = "0.4.16"
 description = "Star Citizen Game.log companion"
 authors = ["StarLight-SC"]
 edition = "2021"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 [dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"

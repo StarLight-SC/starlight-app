@@ -120,6 +120,7 @@ export function App() {
 
   const purchases = sourceEvents.filter(event => event.kind === "buy").reduce((sum, event) => sum + (event.amountUec ?? 0), 0);
   const sales = sourceEvents.filter(event => event.kind === "sell").reduce((sum, event) => sum + (event.amountUec ?? 0), 0);
+  const benefit = sales - purchases;
   const format = (value: number | null) => value === null ? "—" : new Intl.NumberFormat("de-DE", { useGrouping: true, maximumFractionDigits: 2 }).format(value);
   const formatTimestamp = (value: string | null) => {
     if (!value) return "—";
@@ -200,6 +201,7 @@ export function App() {
         <div className="summary-item"><label>USUARIO</label><strong>{metadata.username ?? "—"}</strong></div>
         <div className="summary-item"><label>COMPRAS</label><strong className="red">{format(purchases)} <small>UEC</small></strong></div>
         <div className="summary-item"><label>VENTAS</label><strong className="green">{format(sales)} <small>UEC</small></strong></div>
+        <div className="summary-item"><label>BENEFICIO</label><strong className={benefit >= 0 ? "green" : "red"}>{format(benefit)} <small>UEC</small></strong></div>
         <div className="summary-item"><label>SALDO ACTUAL</label><strong>{balance === null ? "—" : format(balance)} <small>UEC</small></strong></div>
       </section>
       {section === "dashboard" && <section className="intro"><span className="eyebrow">CENTRO DE ACTIVIDAD</span><h2>Actividad reciente</h2><p>Todas las transacciones detectadas en Game.log. Asigna cada registro a su actividad desde el desplegable.</p></section>}
@@ -225,7 +227,7 @@ export function App() {
           {visibleEvents.length === 0 && <div className="empty">{section === "dashboard" ? "Todavía no hay transacciones detectadas. Se mostrarán aquí al recuperar el historial o detectar nuevas operaciones." : "Todavía no hay registros clasificados en esta actividad."}</div>}
         </div>
       </section>
-      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.11 <span>·</span> PROCESAMIENTO LOCAL</footer>
+      <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.12 <span>·</span> PROCESAMIENTO LOCAL</footer>
     </>}
   </main>;
 }

@@ -4,10 +4,13 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { parseCommerceLine, ACTIVITY_CATEGORIES, type ActivityCategory, type CommerceEvent } from "../domain/commerce";
 import { UpdateNotice } from "./UpdateNotice";
+import { applyRefinerySnapshot, type RefineryActivity } from "../domain/refinery";
+import { parseRefineryOcrText } from "../domain/refinery-ocr";
 
 type LogLinePayload = { line: string; line_number: number };
 type VerifiedCommercePayload = { line: string; line_number: number; location: string | null };
 type MonitorStatus = { running: boolean; watching: boolean; path: string };
+type RefineryOcrConfig = { enabled: boolean; tesseractPath: string; displayIndex: number; intervalMs: number };
 type GameMetadata = { gameVersion?: string | null; game_version?: string | null; username?: string | null };
 type Section = "dashboard" | ActivityCategory | "ajustes";
 type TrackedCommerceEvent = CommerceEvent & { capturedAt?: number; verified?: boolean };
@@ -23,6 +26,12 @@ export function App() {
   const [monitorMessage, setMonitorMessage] = useState("Esperando Game.log");
   const [error, setError] = useState("");
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
+  const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, tesseractPath: "", displayIndex: 0, intervalMs: 2500 });
+  const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
+  const [refineryActivity, setRefineryActivity] = useState<RefineryActivity | null>(() => {
+    try { return JSON.parse(localStorage.getItem("starlight.refineryActivity") ?? "null") as RefineryActivity | null; }
+    catch { return null; }
+  });
   const [telemetryMessage, setTelemetryMessage] = useState("Telemetría sin configurar");
   const [companionLinked, setCompanionLinked] = useState(false);
   const [companionPairing, setCompanionPairing] = useState<{ pairingId: string; userCode: string; pollSecret: string; expiresAt: string } | null>(null);
@@ -57,6 +66,7 @@ export function App() {
 
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(events)); }, [events]);
   useEffect(() => { localStorage.setItem(IMPORTED_EVENTS_KEY, JSON.stringify(importedEventIds)); }, [importedEventIds]);
+  useEffect(() => { localStorage.setItem("starlight.refineryActivity", JSON.stringify(refineryActivity)); }, [refineryActivity]);
   useEffect(() => {
     if (!importFeedback) return;
     const timeout = window.setTimeout(() => setImportFeedback(null), 6000);
@@ -70,6 +80,9 @@ export function App() {
     }).catch(() => {
       if (active) setCompanionLinked(false);
     });
+    void invoke<RefineryOcrConfig>("get_refinery_ocr_config").then(config => {
+      if (active) setRefineryOcrConfig(config);
+    }).catch(() => {});
     void invoke<boolean>("get_telemetry_configured").then(configured => {
       if (active && configured) {
         setTelemetryMessage(current => current === "Telemetría sin configurar"
@@ -120,6 +133,12 @@ export function App() {
             ? { ...event, verified: true, location: payload.location ?? event.location } : event));
         }));
         unlisten.push(await listen<string>("telemetry-status", ({ payload }) => { if (active) setTelemetryMessage(payload); }));
+        unlisten.push(await listen<string>("refinery-ocr-status", ({ payload }) => { if (active) setRefineryOcrStatus(payload); }));
+        unlisten.push(await listen<string>("refinery-ocr-text", ({ payload }) => {
+          if (!active) return;
+          const observation = parseRefineryOcrText(payload);
+          if (observation) setRefineryActivity(current => applyRefinerySnapshot(current, [observation]));
+        }));
         const status = await invoke<MonitorStatus>("get_monitor_status");
         if (!active) return;
         setLogPath(status.path);
@@ -356,6 +375,21 @@ export function App() {
       ]);
       mergeLines(recovered);
       setMetadata({ gameVersion: gameMetadata.gameVersion ?? gameMetadata.game_version ?? null, username: gameMetadata.username ?? null });
+    } catch (reason) { setError(String(reason)); }
+  }
+
+  async function chooseTesseractPath() {
+    setError("");
+    const selected = await open({ multiple: false, directory: false, title: "Seleccionar Tesseract OCR", filters: [{ name: "Ejecutable de Windows", extensions: ["exe"] }] });
+    if (typeof selected === "string") setRefineryOcrConfig(current => ({ ...current, tesseractPath: selected }));
+  }
+
+  async function saveRefineryOcrConfig() {
+    setError("");
+    try {
+      const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", { config: refineryOcrConfig });
+      setRefineryOcrConfig(saved);
+      setRefineryOcrStatus(saved.enabled ? "Configuración guardada; iniciando captura OCR…" : "OCR de refinería desactivado");
     } catch (reason) { setError(String(reason)); }
   }
 

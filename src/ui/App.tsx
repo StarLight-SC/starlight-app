@@ -518,11 +518,6 @@ export function App() {
       </section>
       <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.17 <span>·</span> PROCESAMIENTO LOCAL</footer>
     </>}
-    {refineryOcrConfig.showOverlayControl && <aside className={`refinery-capture-overlay ${refineryOcrConfig.enabled ? "is-active" : "is-inactive"}`} aria-label="Control de captura OCR de refinería">
-      <span className="refinery-capture-indicator" aria-hidden="true" />
-      <span className="refinery-capture-label">OCR REFINERÍA · {refineryOcrConfig.enabled ? "ACTIVO" : "INACTIVO"}</span>
-      <button type="button" onClick={toggleRefineryOcrFromOverlay} aria-pressed={refineryOcrConfig.enabled}>{refineryOcrConfig.enabled ? "DESACTIVAR" : "ACTIVAR"}</button>
-    </aside>}
     {pendingImportReset && <div className="import-reset-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPendingImportReset(null); }}>
       <section className="import-reset-dialog" role="dialog" aria-modal="true" aria-labelledby="import-reset-title" aria-describedby="import-reset-description">
         <div className="import-reset-dialog-mark" aria-hidden="true">↺</div>

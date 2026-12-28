@@ -277,3 +277,8 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .import-reset-confirm{background:#a85f27;border-color:#d58b3e!important;color:#fff}
 .import-reset-confirm:hover{background:#c77732}
 @media(max-width:520px){.import-reset-dialog{padding:22px 18px}.import-reset-dialog-actions{flex-direction:column}.import-reset-dialog-actions button{width:100%}}
+
+/* Aviso de importación en línea con GAME.LOG, sin alterar la altura de la tabla */
+.panel-heading-actions .companion-inline-feedback{margin:0!important;width:auto;max-width:min(760px,58vw);flex:0 1 auto;padding:8px 13px;font-size:10px!important;line-height:1.35;white-space:normal}
+.panel-heading-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
+@media(max-width:760px){.panel-heading-actions .companion-inline-feedback{max-width:48vw;padding:7px 9px;font-size:9px!important}}

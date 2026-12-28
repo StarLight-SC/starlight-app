@@ -296,4 +296,3 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 
 .refinery-ocr-preview{max-height:180px;overflow:auto;margin:10px 0 0;padding:12px;border:1px solid #49433b;border-radius:6px;background:#0b0d0e;color:#b9c9b8;font:11px/1.5 Consolas,monospace;white-space:pre-wrap}
 
-@media(max-width:600px){.refinery-capture-overlay{right:10px;bottom:10px;gap:7px;padding:7px}.refinery-capture-label{font-size:8px}}

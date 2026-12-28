@@ -422,7 +422,7 @@ export function App() {
               <button type="button" className="companion-secondary" onClick={()=>rejectCompanionImport(currentImportSession.id)}>RECHAZAR</button>
               <button type="button" className="companion-primary" disabled={!pendingImportEvents.some(event => importSelection[event.id])} onClick={()=>sendCompanionImport(currentImportSession.id)}>ENVIAR SELECCIÓN</button>
             </div>}
-            <div className={`game-log-status ${watching ? "is-detected" : "is-waiting"}`} role="status" aria-label={watching ? "Game.log activo" : "Game.log en espera"}>
+                <div className={`game-log-status ${watching ? "is-detected" : "is-waiting"}`} role="status" aria-label={watching ? "Game.log activo" : "Game.log en espera"}>
               <span className="game-log-status-dot" aria-hidden="true" />
               <span>GAME.LOG</span>
             </div>

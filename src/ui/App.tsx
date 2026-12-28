@@ -24,7 +24,7 @@ export function App() {
   const [section, setSection] = useState<Section>("dashboard");
   const [logPath, setLogPath] = useState(DEFAULT_LOG_PATH);
   const [watching, setWatching] = useState(false);
-  const [monitorMessage, setMonitorMessage] = useState("Esperando Game.log");
+  const [monitorMessage, setMonitorMessage] = useState("");
   const [error, setError] = useState("");
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
   const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500, shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? "CommandOrControl+Shift+F8", executablePath: "" });
@@ -364,16 +364,13 @@ export function App() {
 
   async function choosePath() {
     setError("");
-    const selected = await open({ multiple: false, directory: false, title: "Seleccionar Game.log", filters: [{ name: "Game.log", extensions: ["log"] }] });
-    if (typeof selected === "string") setLogPath(selected);
-  }
-
-  async function savePath() {
-    setError("");
     try {
-      const status = await invoke<MonitorStatus>("set_log_path", { path: logPath });
+      const selected = await open({ multiple: false, directory: false, title: "Seleccionar Game.log", filters: [{ name: "Game.log", extensions: ["log"] }] });
+      if (typeof selected !== "string") return;
+      const status = await invoke<MonitorStatus>("set_log_path", { path: selected });
       setLogPath(status.path);
       setWatching(status.watching);
+      setMonitorMessage(status.watching ? "Game.log detectado." : "Esperando Game.log.");
       const [recovered, gameMetadata] = await Promise.all([
         invoke<LogLinePayload[]>("get_recent_commerce_events"),
         invoke<GameMetadata>("get_game_metadata")
@@ -495,9 +492,9 @@ export function App() {
       <div className="settings-grid">
       <div className="settings-section">
         <h3>MONITOR DE GAME.LOG</h3>
-        <p>Estado: <strong className={watching ? "green" : "amber"}>{watching ? "Game.log detectado" : "En espera"}</strong>. {monitorMessage}</p>
+        <p>Estado: <strong className={watching ? "green" : "amber"}>{monitorMessage || (watching ? "Game.log detectado" : "Esperando Game.log")}</strong></p>
         <p>Al iniciar, recupera las compras y ventas de todas las sesiones de hoy desde LIVE\\logbackups y el Game.log activo. Después continúa leyendo el archivo activo en tiempo real.</p>
-        <div className="pathbar"><input aria-label="Ruta de Game.log" value={logPath} onChange={event => setLogPath(event.target.value)} spellCheck={false}/><button className="secondary-action" onClick={choosePath}>Cambiar ruta…</button><button onClick={savePath}>Guardar ruta</button></div>
+        <div className="pathbar"><input aria-label="Ruta de Game.log" value={logPath} readOnly spellCheck={false}/><button className="secondary-action" onClick={choosePath}>CAMBIAR RUTA…</button></div>
       </div>
       <div className="settings-section refinery-ocr-settings settings-section-wide">
         <h3>LECTURA OCR DE REFINERÍA</h3>

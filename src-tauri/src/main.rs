@@ -721,9 +721,9 @@ async fn complete_companion_import_session(session_id: String, records: Vec<Comp
         if !status_response.status().is_success() { return Err(companion_error(status_response).await); }
         let result = status_response.json::<serde_json::Value>().await.map_err(|error| error.to_string())?;
         match result.get("status").and_then(|value| value.as_str()).unwrap_or("") {
-            "APPLIED" => return Ok(()),
-            "FAILED" => return Err(result.get("message").and_then(|value| value.as_str()).unwrap_or("La web ha rechazado los datos. Corrige el formulario y vuelve a intentarlo.").to_string()),
-            "RECEIVED" | "PENDING" => continue,
+            "COMPLETED" => return Ok(()),
+            "REJECTED" => return Err(result.get("message").and_then(|value| value.as_str()).unwrap_or("La web ha rechazado los datos. Corrige el formulario y vuelve a intentarlo.").to_string()),
+            "PENDING" => continue,
             other => return Err(format!("Estado de importación inesperado: {other}")),
         }
     }

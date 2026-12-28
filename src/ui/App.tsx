@@ -305,7 +305,8 @@ export function App() {
   };
 
   function updateCategory(eventId: string, category: ActivityCategory) {
-    if (importedEventIds.includes(eventId)) return;
+    const existing = events.find(event => event.id === eventId);
+    if (importedEventIds.includes(eventId) && existing?.activityCategory && existing.activityCategory !== "sin_clasificar") return;
     setEvents(current => current.map(event => event.id === eventId ? { ...event, activityCategory: category } : event));
   }
 

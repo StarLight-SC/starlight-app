@@ -110,9 +110,9 @@ impl windows_capture::capture::GraphicsCaptureApiHandler for OcrWindowCapture {
 
 #[cfg(target_os = "windows")]
 fn star_citizen_process_ids() -> Vec<u32> {
-    use sysinfo::{ProcessesToUpdate, System};
-    let mut system = System::new();
-    system.refresh_processes(ProcessesToUpdate::All, true);
+    use sysinfo::System;
+    let mut system = System::new_all();
+    system.refresh_processes();
     system.processes().iter()
         .filter(|(_, process)| process.name().eq_ignore_ascii_case("StarCitizen.exe"))
         .map(|(pid, _)| pid.as_u32())
@@ -138,7 +138,9 @@ fn find_star_citizen_window() -> Result<windows_capture::window::Window, String>
         })
         .filter(|window| window.rect().map(|rect| rect.right - rect.left >= 800 && rect.bottom - rect.top >= 450).unwrap_or(false))
         .collect::<Vec<_>>();
-    candidates.sort_by_key(|window| std::cmp::Reverse(window.width().unwrap_or(0) as i64 * window.height().unwrap_or(0) as i64));
+    candidates.sort_by_key(|window| {
+        window.rect().map(|rect| std::cmp::Reverse((rect.right - rect.left) as i64 * (rect.bottom - rect.top) as i64)).unwrap_or(std::cmp::Reverse(0))
+    });
     candidates.into_iter().next().ok_or_else(|| "VENTANA_NO_CAPTURABLE: StarCitizen.exe está ejecutándose, pero todavía no tiene una ventana visible y capturable.".into())
 }
 

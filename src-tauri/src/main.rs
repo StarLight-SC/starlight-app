@@ -100,7 +100,6 @@ impl windows_capture::capture::GraphicsCaptureApiHandler for OcrWindowCapture {
         let width = frame.width();
         let height = frame.height();
         let mut buffer = frame.buffer()?;
-        let mut packed = Vec::new();
         let pixels = buffer.as_nopadding_buffer()?.to_vec();
         *self.output.lock().map_err(|_| "No se pudo guardar el fotograma OCR")? = Some((width, height, pixels));
         Ok(())

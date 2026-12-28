@@ -26,7 +26,9 @@ const row = (overrides: Partial<RefineryQueueObservation> = {}): RefineryQueueOb
 describe("refinery OCR work-order lifecycle", () => {
   it("parses mm:ss and hh:mm:ss countdowns", () => {
     expect(parseRefineryTimer("12:30")).toBe(750);
+    expect(parseRefineryTimer("53m 35s")).toBe(3215);
     expect(parseRefineryTimer("01:12:30")).toBe(4350);
+    expect(parseRefineryTimer("1h 2m 3s")).toBe(3723);
     expect(parseRefineryTimer("00:00")).toBeNull();
     expect(parseRefineryTimer("consulting method")).toBeNull();
   });

@@ -164,21 +164,32 @@ export function App() {
   }, [companionPairing]);
 
   useEffect(() => {
-    if (!companionLinked) { setCompanionImportSessions([]); return; }
+    if (!companionLinked) {
+      setCompanionImportSessions([]);
+      void invoke("stop_companion_notification_listener");
+      return;
+    }
     let active = true;
-    const refresh = async () => {
+    let unlisten: (() => void) | undefined;
+    void listen("companion-import-requested", async () => {
       try {
         const sessions = await invoke<{ id: string; activity_type: string; created_at: string; expires_at: string }[]>("get_companion_pending_imports");
-        if (active) {
-          setCompanionImportSessions(sessions);
-        }
+        if (active) setCompanionImportSessions(sessions);
       } catch {
         if (active) setCompanionLinked(false);
       }
+    }).then(dispose => {
+      if (active) unlisten = dispose;
+      else dispose();
+    });
+    void invoke("start_companion_notification_listener").catch(reason => {
+      if (active) setCompanionPairingMessage(String(reason));
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+      void invoke("stop_companion_notification_listener");
     };
-    void refresh();
-    const timer = window.setInterval(refresh, 4000);
-    return () => { active = false; window.clearInterval(timer); };
   }, [companionLinked]);
 
   async function beginCompanionPairing() {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -28,6 +28,8 @@ export function App() {
   const [error, setError] = useState("");
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
   const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500, shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? "CommandOrControl+Shift+F8" });
+  const refineryOcrConfigRef = useRef(refineryOcrConfig);
+  refineryOcrConfigRef.current = refineryOcrConfig;
   const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
   const [refineryActivity, setRefineryActivity] = useState<RefineryActivity | null>(() => {
@@ -403,9 +405,12 @@ export function App() {
         await register(shortcut, async event => {
           if (event.state !== "Pressed" || !active) return;
           try {
-            const nextEnabled = !refineryOcrConfig.enabled;
-            const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", { config: { enabled: nextEnabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs } });
-            setRefineryOcrConfig(current => ({ ...saved, shortcut: current.shortcut }));
+            const current = refineryOcrConfigRef.current;
+            const nextEnabled = !current.enabled;
+            const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", {
+              config: { enabled: nextEnabled, displayIndex: current.displayIndex, intervalMs: current.intervalMs }
+            });
+            setRefineryOcrConfig(value => ({ ...saved, shortcut: value.shortcut }));
             setRefineryOcrStatus(saved.enabled ? "Captura OCR activada mediante atajo global." : "Captura OCR desactivada mediante atajo global.");
           } catch (reason) { setRefineryOcrStatus(String(reason)); }
         });
@@ -414,7 +419,7 @@ export function App() {
       }
     })();
     return () => { active = false; void unregisterAll().catch(() => {}); };
-  }, [refineryOcrConfig.shortcut, refineryOcrConfig.enabled, refineryOcrConfig.displayIndex, refineryOcrConfig.intervalMs]);
+  }, [refineryOcrConfig.shortcut]);
 
   function captureOcrShortcut(event: KeyboardEvent<HTMLInputElement>) {
     event.preventDefault();

@@ -263,3 +263,17 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .imported-actions{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
 .import-reset-button{display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;padding:0;border:1px solid #76502f;border-radius:6px;background:#1b1713;color:#e5ad73;font-size:17px;line-height:1;cursor:pointer;transition:background .16s,border-color .16s,transform .16s}
 .import-reset-button:hover{background:#352316;border-color:#d58b3e;transform:rotate(-25deg)}
+
+/* Confirmación propia para restablecer una importación */
+.import-reset-overlay{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(0,0,0,.76);backdrop-filter:blur(4px)}
+.import-reset-dialog{width:min(100%,480px);padding:26px 28px 22px;border:1px solid #6b492b;border-radius:12px;background:linear-gradient(155deg,#191817,#101113 72%);box-shadow:0 24px 80px #000b;text-align:center;animation:import-feedback-in .18s ease-out}
+.import-reset-dialog-mark{display:grid;place-items:center;width:42px;height:42px;margin:0 auto 13px;border:1px solid #8a5a31;border-radius:10px;background:#24190f;color:#e5a15e;font-size:25px}
+.import-reset-dialog h2{margin:0 0 12px;color:#e7a35f;font-size:14px;letter-spacing:1.2px}
+.import-reset-dialog p{margin:0;color:#c5beb5;font-size:12px;line-height:1.65}
+.import-reset-dialog p strong{color:#f0d0a8}
+.import-reset-dialog-actions{display:flex;justify-content:center;gap:10px;margin-top:22px;flex-wrap:wrap}
+.import-reset-dialog-actions button{min-height:36px;padding:0 15px;border:1px solid #51402f;border-radius:6px;font-size:10px;font-weight:800;letter-spacing:.06em;cursor:pointer}
+.import-reset-cancel{background:#17191b;color:#d0cbc4}
+.import-reset-confirm{background:#a85f27;border-color:#d58b3e!important;color:#fff}
+.import-reset-confirm:hover{background:#c77732}
+@media(max-width:520px){.import-reset-dialog{padding:22px 18px}.import-reset-dialog-actions{flex-direction:column}.import-reset-dialog-actions button{width:100%}}

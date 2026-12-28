@@ -28,6 +28,7 @@ export function App() {
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
   const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, tesseractPath: "", displayIndex: 0, intervalMs: 2500 });
   const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
+  const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
   const [refineryActivity, setRefineryActivity] = useState<RefineryActivity | null>(() => {
     try { return JSON.parse(localStorage.getItem("starlight.refineryActivity") ?? "null") as RefineryActivity | null; }
     catch { return null; }
@@ -382,6 +383,19 @@ export function App() {
     setError("");
     const selected = await open({ multiple: false, directory: false, title: "Seleccionar Tesseract OCR", filters: [{ name: "Ejecutable de Windows", extensions: ["exe"] }] });
     if (typeof selected === "string") setRefineryOcrConfig(current => ({ ...current, tesseractPath: selected }));
+  }
+
+  async function testRefineryOcr() {
+    setError("");
+    setRefineryOcrStatus("Realizando captura de prueba…");
+    try {
+      const text = await invoke<string>("test_refinery_ocr", { config: refineryOcrConfig });
+      setRefineryOcrPreview(text.slice(0, 900));
+      setRefineryOcrStatus("Captura correcta. Texto reconocido localmente.");
+    } catch (reason) {
+      setRefineryOcrStatus(String(reason));
+      setRefineryOcrPreview("");
+    }
   }
 
   async function saveRefineryOcrConfig() {

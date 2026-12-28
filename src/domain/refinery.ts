@@ -41,6 +41,7 @@ export interface RefineryActivity {
 export interface RefinerySaleCandidate {
   id: string;
   timestamp: string | null;
+  commodityGuid?: string | null;
   commodityName: string | null;
   scu: number | null;
 }
@@ -195,10 +196,12 @@ export function matchSaleToRefineryQueue(
   sale: RefinerySaleCandidate,
   commodityNamesByGuid: Record<string, string> = {},
 ): RefinerySaleMatch {
-  if (!sale.commodityName || sale.scu === null || !Number.isFinite(sale.scu) || sale.scu <= 0) {
+  if ((!sale.commodityName && !sale.commodityGuid) || sale.scu === null || !Number.isFinite(sale.scu) || sale.scu <= 0) {
     return { status: "unmatched" };
   }
-  const saleName = normalize(commodityNamesByGuid[sale.commodityName] ?? sale.commodityName);
+  const resolvedName = sale.commodityGuid ? commodityNamesByGuid[sale.commodityGuid] : sale.commodityName;
+  if (!resolvedName) return { status: "unmatched" };
+  const saleName = normalize(resolvedName);
   const saleTime = sale.timestamp ? Date.parse(sale.timestamp) : Number.NaN;
   const candidates = activity.queues.filter((queue) => {
     if (normalize(queue.material) !== saleName) return false;

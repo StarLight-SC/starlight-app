@@ -492,13 +492,14 @@ export function App() {
 
     {section === "ajustes" ? <section className="settings-panel settings-only">
       <div className="settings-heading"><h2>AJUSTES</h2><button className="settings-close" onClick={() => setSection("dashboard")} aria-label="Cerrar ajustes">×</button></div>
+      <div className="settings-grid">
       <div className="settings-section">
         <h3>MONITOR DE GAME.LOG</h3>
         <p>Estado: <strong className={watching ? "green" : "amber"}>{watching ? "Game.log detectado" : "En espera"}</strong>. {monitorMessage}</p>
         <p>Al iniciar, recupera las compras y ventas de todas las sesiones de hoy desde LIVE\\logbackups y el Game.log activo. Después continúa leyendo el archivo activo en tiempo real.</p>
         <div className="pathbar"><input aria-label="Ruta de Game.log" value={logPath} onChange={event => setLogPath(event.target.value)} spellCheck={false}/><button className="secondary-action" onClick={choosePath}>Cambiar ruta…</button><button onClick={savePath}>Guardar ruta</button></div>
       </div>
-      <div className="settings-section refinery-ocr-settings">
+      <div className="settings-section refinery-ocr-settings settings-section-wide">
         <h3>LECTURA OCR DE REFINERÍA</h3>
         <p>La captura se limita a la ventana de Star Citizen (StarCitizen.exe). No se captura el escritorio ni otras aplicaciones. Windows OCR procesa las imágenes localmente; no se envían a Internet.</p>
         <div className="pathbar">
@@ -506,20 +507,23 @@ export function App() {
           <button className="secondary-action" onClick={chooseStarCitizenExe}>BUSCAR STAR CITIZEN</button>
           <button onClick={saveRefineryOcrConfig}>GUARDAR RUTA</button>
         </div>
-        <p className="telemetry-status" role="status">{gameWindowStatus}</p>
-        <p className="telemetry-status" role="status">{refineryOcrConfig.enabled ? "Captura OCR ACTIVADA · se detiene con el mismo atajo." : "Captura OCR DETENIDA · pulsa el atajo global para activarla."}</p>
-        <label>ATAJO GLOBAL PARA ACTIVAR / DESACTIVAR
-          <input type="text" readOnly value={refineryOcrConfig.shortcut.replaceAll("CommandOrControl", "Ctrl")} onKeyDown={captureOcrShortcut} placeholder="Pulsa la combinación deseada" />
-          <small>Haz clic y pulsa una combinación con Ctrl, Alt o Mayús. Predeterminado: Ctrl + Mayús + F8.</small>
-        </label>
-        <div className="refinery-ocr-options">
-          <label>INTERVALO DE CAPTURA
+        <div className="ocr-status-row">
+          <span className="ocr-runtime-status">{gameWindowStatus}</span>
+          <span className={refineryOcrConfig.enabled ? "ocr-runtime-status is-active" : "ocr-runtime-status"}>{refineryOcrConfig.enabled ? "OCR ACTIVO · usa el mismo atajo para detenerlo" : "OCR DETENIDO · activa la captura con el atajo global"}</span>
+        </div>
+        <div className="ocr-controls-grid">
+          <label className="ocr-control-card">ATAJO DE ACTIVACIÓN
+            <input type="text" readOnly value={refineryOcrConfig.shortcut.replaceAll("CommandOrControl", "Ctrl")} onKeyDown={captureOcrShortcut} placeholder="Pulsa la combinación deseada" />
+            <small>Haz clic y pulsa una combinación con Ctrl, Alt o Mayús.</small>
+          </label>
+          <label className="ocr-control-card">FRECUENCIA DE CAPTURA
             <select value={refineryOcrConfig.intervalMs} onChange={event => setRefineryOcrConfig(current => ({ ...current, intervalMs: Number(event.target.value) }))}>
               <option value={1000}>1 segundo</option><option value={2500}>2,5 segundos</option><option value={5000}>5 segundos</option><option value={10000}>10 segundos</option><option value={15000}>15 segundos</option>
             </select>
+            <small>Intervalo entre lecturas de la ventana del juego.</small>
           </label>
         </div>
-        <div className="pathbar"><button className="secondary-action" onClick={testRefineryOcr}>PROBAR CAPTURA OCR</button><button onClick={saveRefineryOcrConfig}>GUARDAR CONFIGURACIÓN OCR</button></div>
+        <div className="ocr-actions"><button className="secondary-action" onClick={testRefineryOcr}>PROBAR CAPTURA</button><button onClick={saveRefineryOcrConfig}>GUARDAR CONFIGURACIÓN</button></div>
         <p className="telemetry-status" role="status">{refineryOcrStatus}</p>
         {refineryOcrPreview && <pre className="refinery-ocr-preview">{refineryOcrPreview}</pre>}
         {refineryActivity && <div className="refinery-ocr-summary"><strong>SESIÓN DETECTADA · {refineryActivity.queues.length} WORK ORDER</strong><span>{refineryActivity.queues.filter(queue => queue.status === "processing").length} en proceso · {refineryActivity.queues.filter(queue => queue.status === "finished").length} finalizadas</span>{refineryActivity.queues.slice(-3).map(queue => <small key={queue.id}>ORDEN {queue.workOrderNumber} · {queue.timerText} · {queue.materials.map(material => material.material).join(", ")}</small>)}</div>}
@@ -543,6 +547,7 @@ export function App() {
         {companionPairingMessage && <p className="companion-feedback" role="status">{companionPairingMessage}</p>}
       </div>
       <div className="settings-section"><h3>ACTUALIZACIONES</h3><p>La comprobación e instalación permanecerán desactivadas hasta configurar el servidor y las claves de firma.</p><UpdateNotice/></div>
+      </div>
       {error && <div className="error">{error}</div>}
     </section> : <>
       <section className="dashboard-summary">

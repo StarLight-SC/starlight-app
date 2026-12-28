@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { register, unregisterAll } from "@tauri-apps/plugin-global-shortcut";
+import { register, unregister } from "@tauri-apps/plugin-global-shortcut";
 import { parseCommerceLine, ACTIVITY_CATEGORIES, type ActivityCategory, type CommerceEvent } from "../domain/commerce";
 import { UpdateNotice } from "./UpdateNotice";
 import { applyRefinerySnapshot, type RefineryActivity } from "../domain/refinery";
@@ -401,7 +401,7 @@ export function App() {
     if (!shortcut) return;
     void (async () => {
       try {
-        await unregisterAll();
+        await unregister(shortcut).catch(() => {});
         await register(shortcut, async event => {
           if (event.state !== "Pressed" || !active) return;
           try {
@@ -418,7 +418,7 @@ export function App() {
         if (active) setRefineryOcrStatus("No se pudo registrar el atajo global: " + String(reason));
       }
     })();
-    return () => { active = false; void unregisterAll().catch(() => {}); };
+    return () => { active = false; void unregister(shortcut).catch(() => {}); };
   }, [refineryOcrConfig.shortcut]);
 
   function captureOcrShortcut(event: KeyboardEvent<HTMLInputElement>) {

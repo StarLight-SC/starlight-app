@@ -6,7 +6,7 @@ use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::{connect_async, tungstenite::{client::IntoClientRequest, http::header::AUTHORIZATION, http::HeaderValue, Message}};
 use std::{
     fs::File,
-    io::{BufRead, BufReader, Seek, SeekFrom},
+    io::{BufRead, BufReader, Seek, SeekFrom, Write},
     path::PathBuf,
     sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex},
     thread,
@@ -63,6 +63,123 @@ const DEFAULT_LOG_PATH: &str =
 const CREDENTIAL_SERVICE: &str = "Starlight Companion";
 const CREDENTIAL_USER: &str = "telemetry-passphrase";
 const RECOVERY_HOURS: i64 = 168;
+
+
+#[derive(Clone, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RefineryOcrConfig {
+    enabled: bool,
+    display_index: usize,
+    interval_ms: u64,
+}
+
+
+impl Default for RefineryOcrConfig {
+    fn default() -> Self {
+        Self { enabled: false, display_index: 0, interval_ms: 2500 }
+    }
+}
+
+struct RefineryOcrState {
+    config: Arc<Mutex<RefineryOcrConfig>>,
+}
+
+#[cfg(target_os = "windows")]
+fn capture_refinery_ocr(config: &RefineryOcrConfig) -> Result<String, String> {
+    use windows::{
+        Graphics::Imaging::BitmapDecoder,
+        Media::Ocr::OcrEngine,
+        Storage::Streams::{DataWriter, InMemoryRandomAccessStream},
+    };
+
+    let displays = screenshots::Screen::all().map_err(|error| format!("No se pudieron enumerar las pantallas: {error}"))?;
+    let screen = displays.get(config.display_index).ok_or_else(|| "El monitor seleccionado no está disponible.".to_string())?;
+    let frame = screen.capture().map_err(|error| format!("No se pudo capturar la pantalla: {error}"))?;
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(frame).write_to(&mut png, image::ImageFormat::Png)
+        .map_err(|error| format!("No se pudo preparar la captura para OCR: {error}"))?;
+
+    let stream = InMemoryRandomAccessStream::new().map_err(|e| format!("No se pudo crear el flujo OCR de Windows: {e}"))?;
+    let writer = DataWriter::CreateDataWriter(&stream).map_err(|e| format!("No se pudo preparar la imagen para Windows OCR: {e}"))?;
+    writer.WriteBytes(png.get_ref()).map_err(|e| format!("No se pudo transferir la captura a Windows OCR: {e}"))?;
+    writer.StoreAsync().map_err(|e| e.to_string())?.get().map_err(|e| format!("No se pudo cargar la captura: {e}"))?;
+    writer.FlushAsync().map_err(|e| e.to_string())?.get().map_err(|e| format!("No se pudo finalizar la captura: {e}"))?;
+    writer.DetachStream().map_err(|e| e.to_string())?;
+    stream.Seek(0).map_err(|e| e.to_string())?;
+
+    let decoder = BitmapDecoder::CreateAsync(&stream).map_err(|e| e.to_string())?.get()
+        .map_err(|e| format!("Windows no pudo decodificar la captura: {e}"))?;
+    let bitmap = decoder.GetSoftwareBitmapAsync().map_err(|e| e.to_string())?.get()
+        .map_err(|e| format!("Windows no pudo preparar la imagen OCR: {e}"))?;
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages()
+        .map_err(|e| format!("No se pudo iniciar Windows OCR: {e}"))?;
+    let result = engine.RecognizeAsync(&bitmap).map_err(|e| e.to_string())?.get()
+        .map_err(|e| format!("Windows OCR no pudo reconocer la captura: {e}"))?;
+    result.Text().map(|text| text.to_string()).map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
+    Err("La lectura OCR nativa está disponible únicamente en Windows.".into())
+}
+
+fn refinery_ocr_loop(app: AppHandle, running: Arc<AtomicBool>, config: Arc<Mutex<RefineryOcrConfig>>) {
+    let mut last_text = String::new();
+    let mut last_error = String::new();
+    while running.load(Ordering::SeqCst) {
+        let current = config.lock().map(|value| value.clone()).unwrap_or_default();
+        if current.enabled {
+            match capture_refinery_ocr(&current) {
+                Ok(text) => {
+                    last_error.clear();
+                    if text != last_text {
+                        last_text = text.clone();
+                        let _ = app.emit("refinery-ocr-text", text);
+                    }
+                    let _ = app.emit("refinery-ocr-status", "Captura OCR activa");
+                }
+                Err(error) => {
+                    if error != last_error {
+                        last_error = error.clone();
+                        let _ = app.emit("refinery-ocr-status", error);
+                    }
+                }
+            }
+        } else {
+            last_text.clear();
+        }
+        thread::sleep(Duration::from_millis(current.interval_ms.clamp(1000, 15000)));
+    }
+}
+
+#[tauri::command]
+fn get_refinery_ocr_config(state: State<'_, RefineryOcrState>) -> RefineryOcrConfig {
+    state.config.lock().map(|config| config.clone()).unwrap_or_default()
+}
+
+#[tauri::command]
+fn test_refinery_ocr(config: RefineryOcrConfig) -> Result<String, String> {
+    capture_refinery_ocr(&config)
+}
+
+#[tauri::command]
+fn save_refinery_ocr_config(
+    config: RefineryOcrConfig,
+    app: AppHandle,
+    state: State<'_, RefineryOcrState>,
+) -> Result<RefineryOcrConfig, String> {
+    if config.interval_ms < 1000 || config.interval_ms > 15000 {
+        return Err("El intervalo debe estar entre 1000 y 15000 milisegundos.".into());
+    }
+    let saved = config;
+    let config_dir = app.path().app_config_dir().map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&config_dir).map_err(|error| error.to_string())?;
+    let path = config_dir.join("refinery-ocr.json");
+    std::fs::write(&path, serde_json::to_vec_pretty(&saved).map_err(|error| error.to_string())?)
+        .map_err(|error| format!("No se pudo guardar la configuración OCR: {error}"))?;
+    *state.config.lock().map_err(|_| "No se pudo actualizar la configuración OCR.")? = saved.clone();
+    Ok(saved)
+}
 
 struct CompanionListenerState { running: Arc<AtomicBool> }
 
@@ -764,6 +881,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(CompanionListenerState { running: Arc::new(AtomicBool::new(false)) })
+        .manage(RefineryOcrState { config: Arc::new(Mutex::new(RefineryOcrConfig::default())) })
         .manage(MonitorState {
             running: Arc::new(AtomicBool::new(true)),
             path: Arc::new(Mutex::new(PathBuf::from(DEFAULT_LOG_PATH))),
@@ -782,6 +900,18 @@ fn main() {
                     }
                 }
             }
+            let ocr_state = app.state::<RefineryOcrState>();
+            let ocr_config = Arc::clone(&ocr_state.config);
+            if let Ok(config_dir) = app.path().app_config_dir() {
+                if let Ok(saved) = std::fs::read(config_dir.join("refinery-ocr.json")) {
+                    if let Ok(parsed) = serde_json::from_slice::<RefineryOcrConfig>(&saved) {
+                        if let Ok(mut current) = ocr_config.lock() { *current = parsed; }
+                    }
+                }
+            }
+            let ocr_running = Arc::new(AtomicBool::new(true));
+            let ocr_handle = app.handle().clone();
+            thread::spawn(move || refinery_ocr_loop(ocr_handle, ocr_running, ocr_config));
             let location_cache: Arc<Mutex<Option<CachedLocation>>> = Arc::new(Mutex::new(None));
             let monitor_location = Arc::clone(&location_cache);
             let handle = app.handle().clone();
@@ -792,6 +922,9 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             set_log_path,
+            get_refinery_ocr_config,
+            test_refinery_ocr,
+            save_refinery_ocr_config,
             get_monitor_status,
             get_recent_commerce_events,
             get_game_metadata,

@@ -282,3 +282,17 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .panel-heading-actions .companion-inline-feedback{margin:0!important;width:auto;max-width:min(760px,58vw);flex:0 1 auto;padding:8px 13px;font-size:10px!important;line-height:1.35;white-space:normal}
 .panel-heading-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
 @media(max-width:760px){.panel-heading-actions .companion-inline-feedback{max-width:48vw;padding:7px 9px;font-size:9px!important}}
+
+/* Configuración del monitor OCR de refinería */
+.refinery-ocr-settings .setting-toggle{display:flex;align-items:center;gap:10px;width:fit-content;margin:12px 0;color:#e9a65f;font-size:11px;font-weight:800;letter-spacing:.06em}
+.refinery-ocr-settings .setting-toggle input{width:17px;height:17px;accent-color:#e59a4c}
+.refinery-ocr-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.refinery-ocr-options label{display:flex;flex-direction:column;gap:7px;color:#b9b3aa;font-size:10px;font-weight:800;letter-spacing:.06em}
+.refinery-ocr-options input,.refinery-ocr-options select{min-width:0;width:100%;height:38px;padding:0 10px;border:1px solid #49433b;border-radius:5px;background:#111416;color:#eee;font:inherit;font-size:12px}
+.refinery-ocr-summary{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding:12px 14px;border:1px solid #4d3c2b;border-radius:6px;background:#171613}
+.refinery-ocr-summary strong{color:#e7a35f;font-size:10px;letter-spacing:.06em}
+.refinery-ocr-summary span,.refinery-ocr-summary small{color:#c6c0b8;font-size:11px}
+@media(max-width:620px){.refinery-ocr-options{grid-template-columns:1fr}}
+
+.refinery-ocr-preview{max-height:180px;overflow:auto;margin:10px 0 0;padding:12px;border:1px solid #49433b;border-radius:6px;background:#0b0d0e;color:#b9c9b8;font:11px/1.5 Consolas,monospace;white-space:pre-wrap}
+

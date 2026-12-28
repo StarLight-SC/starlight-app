@@ -1,0 +1,237 @@
+export type RefineryQueueStatus = "processing" | "finished";
+
+export interface RefineryMaterialLine {
+  /** Material name as recognized from the in-game Work Order. */
+  material: string;
+  /** Displayed material quality. */
+  quality: number | null;
+  /** Expected refined yield shown in the YIELD column (SCU). */
+  yieldScu: number | null;
+  /** Remaining amount shown in TO DO. */
+  toDo: number | null;
+  /** Completed amount shown in DONE. */
+  done: number | null;
+}
+
+export interface RefineryQueueObservation {
+  /** Work Order number displayed by the Processing panel. */
+  workOrderNumber: string;
+  /** True only when OCR recognizes the PROCESSING state. */
+  processing: boolean;
+  timerText: string | null;
+  /** Processing method can be absent on the Processing screen. */
+  method?: string | null;
+  /** All material rows belonging to this one Work Order. */
+  materials: RefineryMaterialLine[];
+  /** Total cost, if retained from the setup-stage OCR snapshot. */
+  totalCostUec?: number | null;
+}
+
+export interface RefineryQueue {
+  id: string;
+  workOrderNumber: string;
+  method: string | null;
+  totalCostUec: number | null;
+  startedAt: string;
+  finishedAt: string | null;
+  timerText: string;
+  remainingSeconds: number;
+  status: RefineryQueueStatus;
+  materials: RefineryMaterialLine[];
+}
+
+export interface RefineryActivity {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  status: "open" | "closed";
+  queues: RefineryQueue[];
+  /** Current queue indexed by the in-game Work Order number. */
+  activeWorkOrders: Record<string, string>;
+}
+
+export interface RefinerySaleCandidate {
+  id: string;
+  timestamp: string | null;
+  commodityGuid?: string | null;
+  commodityName: string | null;
+  scu: number | null;
+}
+
+export type RefinerySaleMatch =
+  | { status: "matched"; queueId: string; confidence: "exact" | "quantity-tolerance" }
+  | { status: "ambiguous"; queueIds: string[] }
+  | { status: "unmatched" };
+
+export function parseRefineryTimer(value: string | null): number | null {
+  if (!value) return null;
+  const text = value.trim();
+  const clock = /^(?:(\d{1,3}):)?([0-5]?\d):([0-5]\d)$/.exec(text);
+  if (clock) {
+    const hours = clock[1] === undefined ? 0 : Number(clock[1]);
+    const minutes = Number(clock[2]);
+    const seconds = Number(clock[3]);
+    const total = hours * 3600 + minutes * 60 + seconds;
+    return total > 0 ? total : null;
+  }
+  const labeled = /^(?:(\d{1,3})h\s*)?(?:(\d{1,2})m\s*)?(?:(\d{1,2})s)?$/i.exec(text);
+  if (!labeled || !labeled.slice(1).some((part) => part !== undefined)) return null;
+  const total = Number(labeled[1] ?? 0) * 3600 + Number(labeled[2] ?? 0) * 60 + Number(labeled[3] ?? 0);
+  return total > 0 ? total : null;
+}
+function normalize(value: string): string {
+  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase().replace(/\s+/g, " ");
+}
+
+function makeId(prefix: string): string {
+  return `${prefix}-${globalThis.crypto.randomUUID()}`;
+}
+
+function copyMaterials(materials: RefineryMaterialLine[]): RefineryMaterialLine[] {
+  return materials.map((material) => ({ ...material }));
+}
+
+function finishQueue(activity: RefineryActivity, queueId: string, finishedAt: string): void {
+  const queue = activity.queues.find((item) => item.id === queueId);
+  if (queue && queue.status !== "finished") {
+    queue.status = "finished";
+    queue.finishedAt = finishedAt;
+  }
+}
+
+/**
+ * Applies OCR observations for accepted Work Orders. SETUP observations must
+ * be passed with processing=false and can never create an activity or queue.
+ * Each Work Order is one queue, containing all its material lines.
+ */
+export function applyRefinerySnapshot(
+  current: RefineryActivity | null,
+  observations: RefineryQueueObservation[],
+  observedAt = new Date().toISOString(),
+): RefineryActivity | null {
+  const valid = observations.flatMap((row) => {
+    const remainingSeconds = parseRefineryTimer(row.timerText);
+    if (!row.processing || remainingSeconds === null) return [];
+    if (!row.workOrderNumber.trim() || row.materials.length === 0) return [];
+    if (!row.materials.every((material) => material.material.trim())) return [];
+    return [{ row, remainingSeconds }];
+  });
+
+  if (!current && valid.length === 0) return null;
+
+  const activity: RefineryActivity = current
+    ? {
+        ...current,
+        queues: current.queues.map((queue) => ({ ...queue, materials: copyMaterials(queue.materials) })),
+        activeWorkOrders: { ...current.activeWorkOrders },
+      }
+    : {
+        id: makeId("REF"),
+        createdAt: observedAt,
+        updatedAt: observedAt,
+        closedAt: null,
+        status: "open",
+        queues: [],
+        activeWorkOrders: {},
+      };
+  if (activity.status === "closed") return activity;
+
+  for (const { row, remainingSeconds } of valid) {
+    const workOrderNumber = row.workOrderNumber.trim();
+    const existingId = activity.activeWorkOrders[workOrderNumber];
+    const existing = activity.queues.find((item) => item.id === existingId);
+    if (existing) {
+      existing.timerText = row.timerText!.trim();
+      existing.remainingSeconds = remainingSeconds;
+      existing.materials = copyMaterials(row.materials);
+      if (row.method?.trim()) existing.method = row.method.trim();
+      if (row.totalCostUec !== undefined && row.totalCostUec !== null) existing.totalCostUec = row.totalCostUec;
+      continue;
+    }
+
+    const queue: RefineryQueue = {
+      id: makeId("QUEUE"),
+      workOrderNumber,
+      method: row.method?.trim() || null,
+      totalCostUec: row.totalCostUec ?? null,
+      startedAt: observedAt,
+      finishedAt: null,
+      timerText: row.timerText!.trim(),
+      remainingSeconds,
+      status: "processing",
+      materials: copyMaterials(row.materials),
+    };
+    activity.queues.push(queue);
+    activity.activeWorkOrders[workOrderNumber] = queue.id;
+  }
+
+  // A queue is finished only when the same Work Order is explicitly observed
+  // outside PROCESSING. Missing/unreadable OCR rows do not imply completion.
+  for (const row of observations) {
+    const workOrderNumber = row.workOrderNumber.trim();
+    if (!workOrderNumber || row.processing) continue;
+    const queueId = activity.activeWorkOrders[workOrderNumber];
+    if (!queueId) continue;
+    finishQueue(activity, queueId, observedAt);
+    delete activity.activeWorkOrders[workOrderNumber];
+  }
+
+  activity.updatedAt = observedAt;
+  return activity;
+}
+
+export function closeRefineryActivity(
+  activity: RefineryActivity,
+  closedAt = new Date().toISOString(),
+): RefineryActivity {
+  return {
+    ...activity,
+    status: "closed",
+    closedAt,
+    updatedAt: closedAt,
+    activeWorkOrders: {},
+    queues: activity.queues.map((queue) => ({
+      ...queue,
+      status: "finished",
+      finishedAt: queue.finishedAt ?? closedAt,
+    })),
+  };
+}
+
+/**
+ * Matches a sale only when one material line and its expected refined yield
+ * identify exactly one queue. Ambiguous results remain unassigned.
+ */
+export function matchSaleToRefineryQueue(
+  activity: RefineryActivity,
+  sale: RefinerySaleCandidate,
+  commodityNamesByGuid: Record<string, string> = {},
+): RefinerySaleMatch {
+  if ((!sale.commodityName && !sale.commodityGuid) || sale.scu === null || !Number.isFinite(sale.scu) || sale.scu <= 0) {
+    return { status: "unmatched" };
+  }
+  const resolvedName = sale.commodityGuid ? commodityNamesByGuid[sale.commodityGuid] : sale.commodityName;
+  if (!resolvedName) return { status: "unmatched" };
+  const saleName = normalize(resolvedName);
+  const saleTime = sale.timestamp ? Date.parse(sale.timestamp) : Number.NaN;
+  const candidates = activity.queues.filter((queue) => {
+    if (saleTime && Number.isFinite(saleTime) && Date.parse(queue.startedAt) > saleTime) return false;
+    return queue.materials.some((material) => {
+      if (normalize(material.material) !== saleName || material.yieldScu === null) return false;
+      const tolerance = Math.max(0.01, material.yieldScu * 0.01);
+      return Math.abs(material.yieldScu - sale.scu!) <= tolerance;
+    });
+  });
+  if (candidates.length === 0) return { status: "unmatched" };
+  if (candidates.length > 1) return { status: "ambiguous", queueIds: candidates.map((queue) => queue.id) };
+  const matchedLine = candidates[0].materials.find((material) =>
+    normalize(material.material) === saleName && material.yieldScu !== null
+    && Math.abs(material.yieldScu - sale.scu!) <= Math.max(0.01, material.yieldScu * 0.01)
+  )!;
+  return {
+    status: "matched",
+    queueId: candidates[0].id,
+    confidence: matchedLine.yieldScu === sale.scu ? "exact" : "quantity-tolerance",
+  };
+}

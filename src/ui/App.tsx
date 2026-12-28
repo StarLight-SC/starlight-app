@@ -4,10 +4,13 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { parseCommerceLine, ACTIVITY_CATEGORIES, type ActivityCategory, type CommerceEvent } from "../domain/commerce";
 import { UpdateNotice } from "./UpdateNotice";
+import { applyRefinerySnapshot, type RefineryActivity } from "../domain/refinery";
+import { parseRefineryOcrText } from "../domain/refinery-ocr";
 
 type LogLinePayload = { line: string; line_number: number };
 type VerifiedCommercePayload = { line: string; line_number: number; location: string | null };
 type MonitorStatus = { running: boolean; watching: boolean; path: string };
+type RefineryOcrConfig = { enabled: boolean; displayIndex: number; intervalMs: number };
 type GameMetadata = { gameVersion?: string | null; game_version?: string | null; username?: string | null };
 type Section = "dashboard" | ActivityCategory | "ajustes";
 type TrackedCommerceEvent = CommerceEvent & { capturedAt?: number; verified?: boolean };
@@ -23,6 +26,13 @@ export function App() {
   const [monitorMessage, setMonitorMessage] = useState("Esperando Game.log");
   const [error, setError] = useState("");
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
+  const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500 });
+  const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
+  const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
+  const [refineryActivity, setRefineryActivity] = useState<RefineryActivity | null>(() => {
+    try { return JSON.parse(localStorage.getItem("starlight.refineryActivity") ?? "null") as RefineryActivity | null; }
+    catch { return null; }
+  });
   const [telemetryMessage, setTelemetryMessage] = useState("Telemetría sin configurar");
   const [companionLinked, setCompanionLinked] = useState(false);
   const [companionPairing, setCompanionPairing] = useState<{ pairingId: string; userCode: string; pollSecret: string; expiresAt: string } | null>(null);
@@ -57,6 +67,7 @@ export function App() {
 
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(events)); }, [events]);
   useEffect(() => { localStorage.setItem(IMPORTED_EVENTS_KEY, JSON.stringify(importedEventIds)); }, [importedEventIds]);
+  useEffect(() => { localStorage.setItem("starlight.refineryActivity", JSON.stringify(refineryActivity)); }, [refineryActivity]);
   useEffect(() => {
     if (!importFeedback) return;
     const timeout = window.setTimeout(() => setImportFeedback(null), 6000);
@@ -70,6 +81,9 @@ export function App() {
     }).catch(() => {
       if (active) setCompanionLinked(false);
     });
+    void invoke<RefineryOcrConfig>("get_refinery_ocr_config").then(config => {
+      if (active) setRefineryOcrConfig(config);
+    }).catch(() => {});
     void invoke<boolean>("get_telemetry_configured").then(configured => {
       if (active && configured) {
         setTelemetryMessage(current => current === "Telemetría sin configurar"
@@ -120,6 +134,12 @@ export function App() {
             ? { ...event, verified: true, location: payload.location ?? event.location } : event));
         }));
         unlisten.push(await listen<string>("telemetry-status", ({ payload }) => { if (active) setTelemetryMessage(payload); }));
+        unlisten.push(await listen<string>("refinery-ocr-status", ({ payload }) => { if (active) setRefineryOcrStatus(payload); }));
+        unlisten.push(await listen<string>("refinery-ocr-text", ({ payload }) => {
+          if (!active) return;
+          const observation = parseRefineryOcrText(payload);
+          if (observation) setRefineryActivity(current => applyRefinerySnapshot(current, [observation]));
+        }));
         const status = await invoke<MonitorStatus>("get_monitor_status");
         if (!active) return;
         setLogPath(status.path);
@@ -359,6 +379,28 @@ export function App() {
     } catch (reason) { setError(String(reason)); }
   }
 
+  async function testRefineryOcr() {
+    setError("");
+    setRefineryOcrStatus("Realizando captura de prueba…");
+    try {
+      const text = await invoke<string>("test_refinery_ocr", { config: refineryOcrConfig });
+      setRefineryOcrPreview(text.slice(0, 900));
+      setRefineryOcrStatus("Captura correcta. Texto reconocido localmente.");
+    } catch (reason) {
+      setRefineryOcrStatus(String(reason));
+      setRefineryOcrPreview("");
+    }
+  }
+
+  async function saveRefineryOcrConfig() {
+    setError("");
+    try {
+      const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", { config: refineryOcrConfig });
+      setRefineryOcrConfig(saved);
+      setRefineryOcrStatus(saved.enabled ? "Configuración guardada; iniciando captura OCR…" : "OCR de refinería desactivado");
+    } catch (reason) { setError(String(reason)); }
+  }
+
   async function saveTelemetry() {
     setError("");
     try {
@@ -390,6 +432,25 @@ export function App() {
         <p>Estado: <strong className={watching ? "green" : "amber"}>{watching ? "Game.log detectado" : "En espera"}</strong>. {monitorMessage}</p>
         <p>Al iniciar, recupera las compras y ventas de todas las sesiones de hoy desde LIVE\\logbackups y el Game.log activo. Después continúa leyendo el archivo activo en tiempo real.</p>
         <div className="pathbar"><input aria-label="Ruta de Game.log" value={logPath} onChange={event => setLogPath(event.target.value)} spellCheck={false}/><button className="secondary-action" onClick={choosePath}>Cambiar ruta…</button><button onClick={savePath}>Guardar ruta</button></div>
+      </div>
+      <div className="settings-section refinery-ocr-settings">
+        <h3>LECTURA OCR DE REFINERÍA</h3>
+        <p>Captura localmente el monitor seleccionado y reconoce las órdenes de trabajo mediante Windows OCR nativo. No requiere instalar programas adicionales. La pantalla SETUP no crea registros: solo se registra una cola cuando se detecta PROCESSING, una Work Order y un temporizador válido. Las capturas no se envían a Internet.</p>
+        <label className="setting-toggle"><input type="checkbox" checked={refineryOcrConfig.enabled} onChange={event => setRefineryOcrConfig(current => ({ ...current, enabled: event.target.checked }))}/> ACTIVAR CAPTURA OCR</label>
+        <div className="refinery-ocr-options">
+          <label>MONITOR
+            <input type="number" min="0" max="8" value={refineryOcrConfig.displayIndex} onChange={event => setRefineryOcrConfig(current => ({ ...current, displayIndex: Math.max(0, Number(event.target.value) || 0) }))}/>
+          </label>
+          <label>INTERVALO DE CAPTURA
+            <select value={refineryOcrConfig.intervalMs} onChange={event => setRefineryOcrConfig(current => ({ ...current, intervalMs: Number(event.target.value) }))}>
+              <option value={1000}>1 segundo</option><option value={2500}>2,5 segundos</option><option value={5000}>5 segundos</option><option value={10000}>10 segundos</option><option value={15000}>15 segundos</option>
+            </select>
+          </label>
+        </div>
+        <div className="pathbar"><button className="secondary-action" onClick={testRefineryOcr}>PROBAR CAPTURA OCR</button><button onClick={saveRefineryOcrConfig}>GUARDAR CONFIGURACIÓN OCR</button></div>
+        <p className="telemetry-status" role="status">{refineryOcrStatus}</p>
+        {refineryOcrPreview && <pre className="refinery-ocr-preview">{refineryOcrPreview}</pre>}
+        {refineryActivity && <div className="refinery-ocr-summary"><strong>SESIÓN DETECTADA · {refineryActivity.queues.length} WORK ORDER</strong><span>{refineryActivity.queues.filter(queue => queue.status === "processing").length} en proceso · {refineryActivity.queues.filter(queue => queue.status === "finished").length} finalizadas</span>{refineryActivity.queues.slice(-3).map(queue => <small key={queue.id}>ORDEN {queue.workOrderNumber} · {queue.timerText} · {queue.materials.map(material => material.material).join(", ")}</small>)}</div>}
       </div>
       <div className="settings-section">
         <h3>TELEMETRÍA DE STAR CITIZEN</h3>

@@ -709,7 +709,24 @@ async fn complete_companion_import_session(session_id: String, records: Vec<Comp
         .json(&serde_json::json!({ "records": records }))
         .send().await.map_err(|error| format!("No se pudieron enviar las transacciones: {error}"))?;
     if !response.status().is_success() { return Err(companion_error(response).await); }
-    Ok(())
+    let deadline = Instant::now() + Duration::from_secs(120);
+    loop {
+        if Instant::now() >= deadline {
+            return Err("La web aún no ha confirmado la importación. No se marcará como importada; puedes volver a intentarlo.".to_string());
+        }
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        let status_response = client.get(format!("{COMPANION_API_BASE}/api/companion/import-sessions/{session_id}/device-result"))
+            .bearer_auth(&token)
+            .send().await.map_err(|error| format!("No se pudo comprobar el resultado de la importación: {error}"))?;
+        if !status_response.status().is_success() { return Err(companion_error(status_response).await); }
+        let result = status_response.json::<serde_json::Value>().await.map_err(|error| error.to_string())?;
+        match result.get("status").and_then(|value| value.as_str()).unwrap_or("") {
+            "APPLIED" => return Ok(()),
+            "FAILED" => return Err(result.get("message").and_then(|value| value.as_str()).unwrap_or("La web ha rechazado los datos. Corrige el formulario y vuelve a intentarlo.").to_string()),
+            "RECEIVED" | "PENDING" => continue,
+            other => return Err(format!("Estado de importación inesperado: {other}")),
+        }
+    }
 }
 
 #[tauri::command]

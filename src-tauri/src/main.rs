@@ -71,12 +71,14 @@ struct RefineryOcrConfig {
     enabled: bool,
     display_index: usize,
     interval_ms: u64,
+    #[serde(default)]
+    executable_path: String,
 }
 
 
 impl Default for RefineryOcrConfig {
     fn default() -> Self {
-        Self { enabled: false, display_index: 0, interval_ms: 2500 }
+        Self { enabled: false, display_index: 0, interval_ms: 2500, executable_path: String::new() }
     }
 }
 
@@ -223,16 +225,16 @@ fn save_refinery_ocr_config(
 struct StarCitizenStatus { running: bool, window_title: Option<String>, executable_path: String }
 
 #[tauri::command]
-fn get_star_citizen_status(executable_path: String) -> StarCitizenStatus {
+fn get_star_citizen_status() -> StarCitizenStatus {
     #[cfg(target_os = "windows")]
     {
         let window = find_star_citizen_window().ok();
         let running = window.is_some();
         let window_title = window.and_then(|value| value.title().ok());
-        StarCitizenStatus { running, window_title, executable_path }
+        StarCitizenStatus { running, window_title, executable_path: String::new() }
     }
     #[cfg(not(target_os = "windows"))]
-    { StarCitizenStatus { running: false, window_title: None, executable_path } }
+    { StarCitizenStatus { running: false, window_title: None, executable_path: String::new() } }
 }
 
 struct CompanionListenerState { running: Arc<AtomicBool> }

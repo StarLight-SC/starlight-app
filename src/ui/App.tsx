@@ -391,7 +391,7 @@ export function App() {
   async function detectStarCitizen() {
     try {
       const status = await invoke<{ running: boolean; windowTitle: string | null; executablePath: string }>("get_star_citizen_status");
-      setGameWindowStatus(status.running ? `Juego detectado · ${status.windowTitle || "Ventana principal"}` : "Juego no detectado · inicia Star Citizen");
+      setGameWindowStatus(status.running ? (status.windowTitle?.startsWith("VENTANA_NO_CAPTURABLE:") ? "Star Citizen ejecutándose · ventana todavía no capturable" : `Juego detectado · ${status.windowTitle || "Ventana principal"}`) : "Juego no iniciado · StarCitizen.exe no está ejecutándose");
     } catch (reason) { setGameWindowStatus("No se pudo detectar el juego: " + String(reason)); }
   }
 

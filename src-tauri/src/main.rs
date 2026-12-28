@@ -109,14 +109,37 @@ impl windows_capture::capture::GraphicsCaptureApiHandler for OcrWindowCapture {
 }
 
 #[cfg(target_os = "windows")]
+fn star_citizen_process_ids() -> Vec<u32> {
+    use sysinfo::{ProcessesToUpdate, System};
+    let mut system = System::new();
+    system.refresh_processes(ProcessesToUpdate::All, true);
+    system.processes().iter()
+        .filter(|(_, process)| process.name().eq_ignore_ascii_case("StarCitizen.exe"))
+        .map(|(pid, _)| pid.as_u32())
+        .collect()
+}
+
+#[cfg(target_os = "windows")]
 fn find_star_citizen_window() -> Result<windows_capture::window::Window, String> {
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
     use windows_capture::window::Window;
+
+    let process_ids = star_citizen_process_ids();
+    if process_ids.is_empty() {
+        return Err("PROCESO_NO_ENCONTRADO: StarCitizen.exe no está ejecutándose.".into());
+    }
+
     let mut candidates = Window::enumerate().map_err(|e| format!("No se pudieron enumerar ventanas: {e}"))?
         .into_iter()
-        .filter(|window| window.process_name().map(|name| name.eq_ignore_ascii_case("StarCitizen.exe")).unwrap_or(false))
+        .filter(|window| {
+            let mut process_id = 0u32;
+            unsafe { GetWindowThreadProcessId(windows::Win32::Foundation::HWND(window.as_raw_hwnd()), Some(&mut process_id)); }
+            process_ids.contains(&process_id)
+        })
         .filter(|window| window.rect().map(|rect| rect.right - rect.left >= 800 && rect.bottom - rect.top >= 450).unwrap_or(false))
         .collect::<Vec<_>>();
-    candidates.into_iter().next().ok_or_else(|| "StarCitizen.exe no está ejecutándose o no tiene una ventana capturable.".to_string())
+    candidates.sort_by_key(|window| std::cmp::Reverse(window.width().unwrap_or(0) as i64 * window.height().unwrap_or(0) as i64));
+    candidates.into_iter().next().ok_or_else(|| "VENTANA_NO_CAPTURABLE: StarCitizen.exe está ejecutándose, pero todavía no tiene una ventana visible y capturable.".into())
 }
 
 #[cfg(target_os = "windows")]
@@ -228,10 +251,11 @@ struct StarCitizenStatus { running: bool, window_title: Option<String>, executab
 fn get_star_citizen_status() -> StarCitizenStatus {
     #[cfg(target_os = "windows")]
     {
-        let window = find_star_citizen_window().ok();
-        let running = window.is_some();
-        let window_title = window.and_then(|value| value.title().ok());
-        StarCitizenStatus { running, window_title, executable_path: String::new() }
+        match find_star_citizen_window() {
+            Ok(window) => StarCitizenStatus { running: true, window_title: window.title().ok(), executable_path: String::new() },
+            Err(error) if error.starts_with("VENTANA_NO_CAPTURABLE:") => StarCitizenStatus { running: true, window_title: Some(error), executable_path: String::new() },
+            Err(_) => StarCitizenStatus { running: false, window_title: None, executable_path: String::new() },
+        }
     }
     #[cfg(not(target_os = "windows"))]
     { StarCitizenStatus { running: false, window_title: None, executable_path: String::new() } }

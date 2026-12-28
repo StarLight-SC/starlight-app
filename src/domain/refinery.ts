@@ -1,30 +1,43 @@
 export type RefineryQueueStatus = "processing" | "finished";
-export type RefineryQuantityUnit = "SCU" | "cSCU" | "units";
+
+export interface RefineryMaterialLine {
+  /** Material name as recognized from the in-game Work Order. */
+  material: string;
+  /** Displayed material quality. */
+  quality: number | null;
+  /** Expected refined yield shown in the YIELD column (SCU). */
+  yieldScu: number | null;
+  /** Remaining amount shown in TO DO. */
+  toDo: number | null;
+  /** Completed amount shown in DONE. */
+  done: number | null;
+}
 
 export interface RefineryQueueObservation {
-  /** Stable visible queue position in the refinery screen. */
-  slot: string;
-  /** True only when OCR recognizes the explicit in-progress state. */
-  activeIndicator: boolean;
+  /** Work Order number displayed by the Processing panel. */
+  workOrderNumber: string;
+  /** True only when OCR recognizes the PROCESSING state. */
+  processing: boolean;
   timerText: string | null;
-  material: string | null;
-  quantity: number | null;
-  quantityUnit?: RefineryQuantityUnit;
-  method: string | null;
+  /** Processing method can be absent on the Processing screen. */
+  method?: string | null;
+  /** All material rows belonging to this one Work Order. */
+  materials: RefineryMaterialLine[];
+  /** Total cost, if retained from the setup-stage OCR snapshot. */
+  totalCostUec?: number | null;
 }
 
 export interface RefineryQueue {
   id: string;
-  slot: string;
-  material: string;
-  quantity: number;
-  quantityUnit: RefineryQuantityUnit;
-  method: string;
+  workOrderNumber: string;
+  method: string | null;
+  totalCostUec: number | null;
   startedAt: string;
   finishedAt: string | null;
   timerText: string;
   remainingSeconds: number;
   status: RefineryQueueStatus;
+  materials: RefineryMaterialLine[];
 }
 
 export interface RefineryActivity {
@@ -34,8 +47,8 @@ export interface RefineryActivity {
   closedAt: string | null;
   status: "open" | "closed";
   queues: RefineryQueue[];
-  /** Current queue occupying each visible refinery slot. */
-  activeSlots: Record<string, string>;
+  /** Current queue indexed by the in-game Work Order number. */
+  activeWorkOrders: Record<string, string>;
 }
 
 export interface RefinerySaleCandidate {
@@ -71,6 +84,10 @@ function makeId(prefix: string): string {
   return `${prefix}-${globalThis.crypto.randomUUID()}`;
 }
 
+function copyMaterials(materials: RefineryMaterialLine[]): RefineryMaterialLine[] {
+  return materials.map((material) => ({ ...material }));
+}
+
 function finishQueue(activity: RefineryActivity, queueId: string, finishedAt: string): void {
   const queue = activity.queues.find((item) => item.id === queueId);
   if (queue && queue.status !== "finished") {
@@ -80,9 +97,9 @@ function finishQueue(activity: RefineryActivity, queueId: string, finishedAt: st
 }
 
 /**
- * Applies one OCR snapshot to the current refinery session.
- * A queue is created only when the screen explicitly confirms processing and
- * a valid countdown plus its identifying fields are present.
+ * Applies OCR observations for accepted Work Orders. SETUP observations must
+ * be passed with processing=false and can never create an activity or queue.
+ * Each Work Order is one queue, containing all its material lines.
  */
 export function applyRefinerySnapshot(
   current: RefineryActivity | null,
@@ -91,16 +108,20 @@ export function applyRefinerySnapshot(
 ): RefineryActivity | null {
   const valid = observations.flatMap((row) => {
     const remainingSeconds = parseRefineryTimer(row.timerText);
-    if (!row.activeIndicator || remainingSeconds === null) return [];
-    if (!row.slot.trim() || !row.material?.trim() || !row.method?.trim()) return [];
-    if (row.quantity === null || !Number.isFinite(row.quantity) || row.quantity <= 0) return [];
+    if (!row.processing || remainingSeconds === null) return [];
+    if (!row.workOrderNumber.trim() || row.materials.length === 0) return [];
+    if (!row.materials.every((material) => material.material.trim())) return [];
     return [{ row, remainingSeconds }];
   });
 
   if (!current && valid.length === 0) return null;
 
   const activity: RefineryActivity = current
-    ? { ...current, queues: current.queues.map((queue) => ({ ...queue })), activeSlots: { ...current.activeSlots } }
+    ? {
+        ...current,
+        queues: current.queues.map((queue) => ({ ...queue, materials: copyMaterials(queue.materials) })),
+        activeWorkOrders: { ...current.activeWorkOrders },
+      }
     : {
         id: makeId("REF"),
         createdAt: observedAt,
@@ -108,56 +129,48 @@ export function applyRefinerySnapshot(
         closedAt: null,
         status: "open",
         queues: [],
-        activeSlots: {},
+        activeWorkOrders: {},
       };
   if (activity.status === "closed") return activity;
 
   for (const { row, remainingSeconds } of valid) {
-    const slot = row.slot.trim();
-    const material = row.material!.trim();
-    const method = row.method!.trim();
-    const quantityUnit = row.quantityUnit ?? "SCU";
-    const existingId = activity.activeSlots[slot];
+    const workOrderNumber = row.workOrderNumber.trim();
+    const existingId = activity.activeWorkOrders[workOrderNumber];
     const existing = activity.queues.find((item) => item.id === existingId);
-    const sameQueue = existing
-      && normalize(existing.material) === normalize(material)
-      && existing.quantity === row.quantity
-      && existing.quantityUnit === quantityUnit
-      && normalize(existing.method) === normalize(method);
-
-    if (sameQueue) {
+    if (existing) {
       existing.timerText = row.timerText!.trim();
       existing.remainingSeconds = remainingSeconds;
+      existing.materials = copyMaterials(row.materials);
+      if (row.method?.trim()) existing.method = row.method.trim();
+      if (row.totalCostUec !== undefined && row.totalCostUec !== null) existing.totalCostUec = row.totalCostUec;
       continue;
     }
 
-    if (existing) finishQueue(activity, existing.id, observedAt);
     const queue: RefineryQueue = {
       id: makeId("QUEUE"),
-      slot,
-      material,
-      quantity: row.quantity!,
-      quantityUnit,
-      method,
+      workOrderNumber,
+      method: row.method?.trim() || null,
+      totalCostUec: row.totalCostUec ?? null,
       startedAt: observedAt,
       finishedAt: null,
       timerText: row.timerText!.trim(),
       remainingSeconds,
       status: "processing",
+      materials: copyMaterials(row.materials),
     };
     activity.queues.push(queue);
-    activity.activeSlots[slot] = queue.id;
+    activity.activeWorkOrders[workOrderNumber] = queue.id;
   }
 
-  // A slot is released only when OCR explicitly recognizes it as inactive.
-  // Missing/unreadable rows do not imply completion.
+  // A queue is finished only when the same Work Order is explicitly observed
+  // outside PROCESSING. Missing/unreadable OCR rows do not imply completion.
   for (const row of observations) {
-    const slot = row.slot.trim();
-    if (!slot || row.activeIndicator) continue;
-    const queueId = activity.activeSlots[slot];
+    const workOrderNumber = row.workOrderNumber.trim();
+    if (!workOrderNumber || row.processing) continue;
+    const queueId = activity.activeWorkOrders[workOrderNumber];
     if (!queueId) continue;
     finishQueue(activity, queueId, observedAt);
-    delete activity.activeSlots[slot];
+    delete activity.activeWorkOrders[workOrderNumber];
   }
 
   activity.updatedAt = observedAt;
@@ -173,7 +186,7 @@ export function closeRefineryActivity(
     status: "closed",
     closedAt,
     updatedAt: closedAt,
-    activeSlots: {},
+    activeWorkOrders: {},
     queues: activity.queues.map((queue) => ({
       ...queue,
       status: "finished",
@@ -182,14 +195,9 @@ export function closeRefineryActivity(
   };
 }
 
-function quantityAsScu(quantity: number, unit: RefineryQuantityUnit): number {
-  if (unit === "cSCU") return quantity / 100;
-  return quantity;
-}
-
 /**
- * Links a Game.log sale only when material and quantity identify one queue.
- * Ambiguous matches are deliberately left unassigned for manual review.
+ * Matches a sale only when one material line and its expected refined yield
+ * identify exactly one queue. Ambiguous results remain unassigned.
  */
 export function matchSaleToRefineryQueue(
   activity: RefineryActivity,
@@ -204,15 +212,22 @@ export function matchSaleToRefineryQueue(
   const saleName = normalize(resolvedName);
   const saleTime = sale.timestamp ? Date.parse(sale.timestamp) : Number.NaN;
   const candidates = activity.queues.filter((queue) => {
-    if (normalize(queue.material) !== saleName) return false;
     if (saleTime && Number.isFinite(saleTime) && Date.parse(queue.startedAt) > saleTime) return false;
-    const queueScu = quantityAsScu(queue.quantity, queue.quantityUnit);
-    const tolerance = Math.max(0.01, queueScu * 0.01);
-    return Math.abs(queueScu - sale.scu!) <= tolerance;
+    return queue.materials.some((material) => {
+      if (normalize(material.material) !== saleName || material.yieldScu === null) return false;
+      const tolerance = Math.max(0.01, material.yieldScu * 0.01);
+      return Math.abs(material.yieldScu - sale.scu!) <= tolerance;
+    });
   });
   if (candidates.length === 0) return { status: "unmatched" };
   if (candidates.length > 1) return { status: "ambiguous", queueIds: candidates.map((queue) => queue.id) };
-  const queue = candidates[0];
-  const exact = quantityAsScu(queue.quantity, queue.quantityUnit) === sale.scu;
-  return { status: "matched", queueId: queue.id, confidence: exact ? "exact" : "quantity-tolerance" };
+  const matchedLine = candidates[0].materials.find((material) =>
+    normalize(material.material) === saleName && material.yieldScu !== null
+    && Math.abs(material.yieldScu - sale.scu!) <= Math.max(0.01, material.yieldScu * 0.01)
+  )!;
+  return {
+    status: "matched",
+    queueId: candidates[0].id,
+    confidence: matchedLine.yieldScu === sale.scu ? "exact" : "quantity-tolerance",
+  };
 }

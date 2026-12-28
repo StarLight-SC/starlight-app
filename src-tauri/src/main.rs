@@ -7,7 +7,6 @@ use tokio_tungstenite::{connect_async, tungstenite::{client::IntoClientRequest, 
 use std::{
     fs::File,
     io::{BufRead, BufReader, Seek, SeekFrom, Write},
-    process::{Command, Stdio},
     path::PathBuf,
     sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex},
     thread,
@@ -70,14 +69,13 @@ const RECOVERY_HOURS: i64 = 168;
 #[serde(rename_all = "camelCase")]
 struct RefineryOcrConfig {
     enabled: bool,
-    tesseract_path: String,
     display_index: usize,
     interval_ms: u64,
 }
 
 impl Default for RefineryOcrConfig {
     fn default() -> Self {
-        Self { enabled: false, tesseract_path: String::new(), display_index: 0, interval_ms: 2500 }
+        Self { enabled: false, display_index: 0, interval_ms: 2500 }
     }
 }
 
@@ -85,7 +83,14 @@ struct RefineryOcrState {
     config: Arc<Mutex<RefineryOcrConfig>>,
 }
 
+#[cfg(target_os = "windows")]
 fn capture_refinery_ocr(config: &RefineryOcrConfig) -> Result<String, String> {
+    use windows::{
+        Graphics::Imaging::BitmapDecoder,
+        Media::Ocr::OcrEngine,
+        Storage::Streams::{DataWriter, InMemoryRandomAccessStream},
+    };
+
     let displays = screenshots::Screen::all().map_err(|error| format!("No se pudieron enumerar las pantallas: {error}"))?;
     let screen = displays.get(config.display_index).ok_or_else(|| "El monitor seleccionado no está disponible.".to_string())?;
     let frame = screen.capture().map_err(|error| format!("No se pudo capturar la pantalla: {error}"))?;
@@ -93,20 +98,29 @@ fn capture_refinery_ocr(config: &RefineryOcrConfig) -> Result<String, String> {
     image::DynamicImage::ImageRgba8(frame).write_to(&mut png, image::ImageFormat::Png)
         .map_err(|error| format!("No se pudo preparar la captura para OCR: {error}"))?;
 
-    let mut child = Command::new(&config.tesseract_path)
-        .args(["stdin", "stdout", "--psm", "6"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|error| format!("No se pudo iniciar Tesseract OCR. Comprueba la ruta del ejecutable: {error}"))?;
-    child.stdin.take().ok_or_else(|| "No se pudo abrir la entrada de Tesseract.".to_string())?
-        .write_all(png.get_ref()).map_err(|error| format!("No se pudo enviar la captura a Tesseract: {error}"))?;
-    let output = child.wait_with_output().map_err(|error| format!("No se pudo completar OCR: {error}"))?;
-    if !output.status.success() {
-        return Err("Tesseract no pudo procesar la captura. Comprueba su instalación.".into());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+    let stream = InMemoryRandomAccessStream::new().map_err(|e| format!("No se pudo crear el flujo OCR de Windows: {e}"))?;
+    let writer = DataWriter::CreateDataWriter(&stream).map_err(|e| format!("No se pudo preparar la imagen para Windows OCR: {e}"))?;
+    writer.WriteBytes(png.get_ref()).map_err(|e| format!("No se pudo transferir la captura a Windows OCR: {e}"))?;
+    writer.StoreAsync().map_err(|e| e.to_string())?.get().map_err(|e| format!("No se pudo cargar la captura: {e}"))?;
+    writer.FlushAsync().map_err(|e| e.to_string())?.get().map_err(|e| format!("No se pudo finalizar la captura: {e}"))?;
+    writer.DetachStream().map_err(|e| e.to_string())?;
+    stream.Seek(0).map_err(|e| e.to_string())?;
+
+    let decoder = BitmapDecoder::CreateAsync(&stream).map_err(|e| e.to_string())?.get()
+        .map_err(|e| format!("Windows no pudo decodificar la captura: {e}"))?;
+    let bitmap = decoder.GetSoftwareBitmapAsync().map_err(|e| e.to_string())?.get()
+        .map_err(|e| format!("Windows no pudo preparar la imagen OCR: {e}"))?;
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages()
+        .map_err(|e| format!("No se pudo iniciar Windows OCR: {e}"))?
+        .ok_or_else(|| "Windows OCR no está disponible con los idiomas instalados.".to_string())?;
+    let result = engine.RecognizeAsync(&bitmap).map_err(|e| e.to_string())?.get()
+        .map_err(|e| format!("Windows OCR no pudo reconocer la captura: {e}"))?;
+    result.Text().map(|text| text.to_string()).map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
+    Err("La lectura OCR nativa está disponible únicamente en Windows.".into())
 }
 
 fn refinery_ocr_loop(app: AppHandle, running: Arc<AtomicBool>, config: Arc<Mutex<RefineryOcrConfig>>) {
@@ -114,7 +128,7 @@ fn refinery_ocr_loop(app: AppHandle, running: Arc<AtomicBool>, config: Arc<Mutex
     let mut last_error = String::new();
     while running.load(Ordering::SeqCst) {
         let current = config.lock().map(|value| value.clone()).unwrap_or_default();
-        if current.enabled && !current.tesseract_path.trim().is_empty() {
+        if current.enabled {
             match capture_refinery_ocr(&current) {
                 Ok(text) => {
                     last_error.clear();
@@ -152,10 +166,7 @@ fn save_refinery_ocr_config(
     if config.interval_ms < 1000 || config.interval_ms > 15000 {
         return Err("El intervalo debe estar entre 1000 y 15000 milisegundos.".into());
     }
-    if config.enabled && (config.tesseract_path.trim().is_empty() || !PathBuf::from(&config.tesseract_path).is_file()) {
-        return Err("Selecciona el ejecutable tesseract.exe antes de activar el OCR.".into());
-    }
-    let saved = RefineryOcrConfig { tesseract_path: config.tesseract_path.trim().to_string(), ..config };
+    let saved = config;
     let config_dir = app.path().app_config_dir().map_err(|error| error.to_string())?;
     std::fs::create_dir_all(&config_dir).map_err(|error| error.to_string())?;
     let path = config_dir.join("refinery-ocr.json");

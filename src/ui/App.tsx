@@ -179,11 +179,12 @@ export function App() {
         if (active) setCompanionLinked(false);
       }
     }).then(dispose => {
-      if (active) unlisten = dispose;
-      else dispose();
-    });
-    void invoke("start_companion_notification_listener").catch(reason => {
-      if (active) setCompanionPairingMessage(String(reason));
+      if (active) {
+        unlisten = dispose;
+        void invoke("start_companion_notification_listener").catch(reason => {
+          if (active) setCompanionPairingMessage(String(reason));
+        });
+      } else dispose();
     });
     return () => {
       active = false;

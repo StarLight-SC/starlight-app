@@ -1,16 +1,16 @@
 import type { RefineryQueueObservation } from "./refinery";
 
 function cleanLine(value: string): string {
-  return value.replace(/[|]/g, "I").replace(/\\s+/g, " ").trim();
+  return value.replace(/[|]/g, "I").replace(/\s+/g, " ").trim();
 }
 
 function parseTimer(text: string): string | null {
-  const match = text.match(/\\b(?:(?:\\d{1,2}h\\s*)?(?:\\d{1,2}m\\s*)?\\d{1,2}s|\\d{1,3}:\\d{2}(?::\\d{2})?)\\b/i);
+  const match = text.match(/\b(?:(?:\d{1,2}h\s*)?(?:\d{1,2}m\s*)?\d{1,2}s|\d{1,3}:\d{2}(?::\d{2})?)\b/i);
   return match?.[0]?.trim() ?? null;
 }
 
 function parseWorkOrder(text: string): string | null {
-  const match = text.match(/WORK\\s*ORDER\\s*[:#-]?\\s*(\\d{1,3})/i);
+  const match = text.match(/WORK\s*ORDER\s*[:#-]?\s*(\d{1,3})/i);
   return match?.[1] ?? null;
 }
 
@@ -20,24 +20,24 @@ function parseWorkOrder(text: string): string | null {
  * screens and incomplete OCR frames cannot create a queue.
  */
 export function parseRefineryOcrText(text: string): RefineryQueueObservation | null {
-  const lines = text.split(/\\r?\\n/).map(cleanLine).filter(Boolean);
+  const lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
   const joined = lines.join(" ");
-  if (!/\\bPROCESSING\\b/i.test(joined)) return null;
+  if (!/\bPROCESSING\b/i.test(joined)) return null;
   const workOrderNumber = parseWorkOrder(joined);
   if (!workOrderNumber) return null;
 
-  const timerLineIndex = lines.findIndex(line => /TIME\\s+REMAINING/i.test(line));
+  const timerLineIndex = lines.findIndex(line => /TIME\s+REMAINING/i.test(line));
   const timerText = timerLineIndex >= 0
     ? parseTimer(lines.slice(timerLineIndex, timerLineIndex + 3).join(" "))
     : parseTimer(joined);
   if (!timerText) return null;
 
   const materials: RefineryQueueObservation["materials"] = [];
-  const rowPattern = /^(.+?)\\s+(\\d{1,4})\\s+(\\d+(?:\\.\\d+)?)\\s+(\\d+(?:\\.\\d+)?)\\s+(\\d+(?:\\.\\d+)?)$/;
+  const rowPattern = /^(.+?)\s+(\d{1,4})\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)$/;
   for (const line of lines) {
     const match = rowPattern.exec(line);
     if (!match) continue;
-    const material = match[1].replace(/^(?:[-•*]\\s*)/, "").trim();
+    const material = match[1].replace(/^(?:[-•*]\s*)/, "").trim();
     if (!material || /^(MATERIALS|QUALITY|YIELD|TO DO|DONE|MATERIALS YIELDED)/i.test(material)) continue;
     materials.push({
       material,

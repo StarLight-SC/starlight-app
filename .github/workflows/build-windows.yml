@@ -28,7 +28,7 @@ jobs:
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: starlight-corporation-app-windows-0.4.18
+          name: starlight-corporation-app-windows-0.4.20
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 30

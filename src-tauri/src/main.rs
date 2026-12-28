@@ -69,17 +69,14 @@ const RECOVERY_HOURS: i64 = 168;
 #[serde(rename_all = "camelCase")]
 struct RefineryOcrConfig {
     enabled: bool,
-    #[serde(default = "default_refinery_overlay_control")]
-    show_overlay_control: bool,
     display_index: usize,
     interval_ms: u64,
 }
 
-fn default_refinery_overlay_control() -> bool { true }
 
 impl Default for RefineryOcrConfig {
     fn default() -> Self {
-        Self { enabled: false, show_overlay_control: true, display_index: 0, interval_ms: 2500 }
+        Self { enabled: false, display_index: 0, interval_ms: 2500 }
     }
 }
 

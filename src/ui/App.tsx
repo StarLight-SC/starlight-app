@@ -435,6 +435,24 @@ export function App() {
     setRefineryOcrConfig(current => ({ ...current, shortcut }));
   }
 
+  async function setRefineryOcrEnabled(enabled: boolean) {
+    setError("");
+    const current = refineryOcrConfigRef.current;
+    const next = { ...current, enabled };
+    setRefineryOcrConfig(next);
+    setRefineryOcrStatus(enabled ? "Activando captura OCR automática…" : "Deteniendo captura OCR…");
+    try {
+      const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", {
+        config: { enabled: next.enabled, displayIndex: next.displayIndex, intervalMs: next.intervalMs }
+      });
+      setRefineryOcrConfig(value => ({ ...saved, shortcut: value.shortcut }));
+      setRefineryOcrStatus(saved.enabled ? "Captura OCR automática activa." : "Captura OCR detenida.");
+    } catch (reason) {
+      setRefineryOcrConfig(current);
+      setRefineryOcrStatus("No se pudo cambiar el estado OCR: " + String(reason));
+    }
+  }
+
   async function saveRefineryOcrConfig() {
     setError("");
     try {
@@ -479,7 +497,7 @@ export function App() {
       <div className="settings-section refinery-ocr-settings">
         <h3>LECTURA OCR DE REFINERÍA</h3>
         <p>Captura localmente el monitor seleccionado y reconoce las órdenes de trabajo mediante Windows OCR nativo. No requiere instalar programas adicionales. La pantalla SETUP no crea registros: solo se registra una cola cuando se detecta PROCESSING, una Work Order y un temporizador válido. Las capturas no se envían a Internet.</p>
-        <label className="setting-toggle"><input type="checkbox" checked={refineryOcrConfig.enabled} onChange={event => setRefineryOcrConfig(current => ({ ...current, enabled: event.target.checked }))}/> ACTIVAR CAPTURA OCR</label>
+        <label className="setting-toggle"><input type="checkbox" checked={refineryOcrConfig.enabled} onChange={event => { void setRefineryOcrEnabled(event.target.checked); }}/> ACTIVAR CAPTURA OCR</label>
         <label>ATAJO GLOBAL PARA ACTIVAR / DESACTIVAR
           <input type="text" readOnly value={refineryOcrConfig.shortcut.replaceAll("CommandOrControl", "Ctrl")} onKeyDown={captureOcrShortcut} placeholder="Pulsa la combinación deseada" />
           <small>Haz clic y pulsa una combinación con Ctrl, Alt o Mayús. Predeterminado: Ctrl + Mayús + F8.</small>

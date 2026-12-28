@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { register, unregisterAll } from "@tauri-apps/plugin-global-shortcut";
 import { parseCommerceLine, ACTIVITY_CATEGORIES, type ActivityCategory, type CommerceEvent } from "../domain/commerce";
 import { UpdateNotice } from "./UpdateNotice";
 import { applyRefinerySnapshot, type RefineryActivity } from "../domain/refinery";
@@ -10,7 +11,7 @@ import { parseRefineryOcrText } from "../domain/refinery-ocr";
 type LogLinePayload = { line: string; line_number: number };
 type VerifiedCommercePayload = { line: string; line_number: number; location: string | null };
 type MonitorStatus = { running: boolean; watching: boolean; path: string };
-type RefineryOcrConfig = { enabled: boolean; displayIndex: number; intervalMs: number };
+type RefineryOcrConfig = { enabled: boolean; displayIndex: number; intervalMs: number; shortcut: string };
 type GameMetadata = { gameVersion?: string | null; game_version?: string | null; username?: string | null };
 type Section = "dashboard" | ActivityCategory | "ajustes";
 type TrackedCommerceEvent = CommerceEvent & { capturedAt?: number; verified?: boolean };
@@ -26,7 +27,7 @@ export function App() {
   const [monitorMessage, setMonitorMessage] = useState("Esperando Game.log");
   const [error, setError] = useState("");
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
-  const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500 });
+  const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500, shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? "CommandOrControl+Shift+F8" });
   const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
   const [refineryActivity, setRefineryActivity] = useState<RefineryActivity | null>(() => {
@@ -82,7 +83,7 @@ export function App() {
       if (active) setCompanionLinked(false);
     });
     void invoke<RefineryOcrConfig>("get_refinery_ocr_config").then(config => {
-      if (active) setRefineryOcrConfig(config);
+      if (active) setRefineryOcrConfig(current => ({ ...config, shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? current.shortcut }));
     }).catch(() => {});
     void invoke<boolean>("get_telemetry_configured").then(configured => {
       if (active && configured) {
@@ -383,7 +384,7 @@ export function App() {
     setError("");
     setRefineryOcrStatus("Realizando captura de prueba…");
     try {
-      const text = await invoke<string>("test_refinery_ocr", { config: refineryOcrConfig });
+      const text = await invoke<string>("test_refinery_ocr", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs } });
       setRefineryOcrPreview(text.slice(0, 900));
       setRefineryOcrStatus("Captura correcta. Texto reconocido localmente.");
     } catch (reason) {
@@ -392,11 +393,48 @@ export function App() {
     }
   }
 
+  useEffect(() => {
+    let active = true;
+    const shortcut = refineryOcrConfig.shortcut;
+    if (!shortcut) return;
+    void (async () => {
+      try {
+        await unregisterAll();
+        await register(shortcut, async event => {
+          if (event.state !== "Pressed" || !active) return;
+          try {
+            const nextEnabled = !refineryOcrConfig.enabled;
+            const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", { config: { enabled: nextEnabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs } });
+            setRefineryOcrConfig(current => ({ ...saved, shortcut: current.shortcut }));
+            setRefineryOcrStatus(saved.enabled ? "Captura OCR activada mediante atajo global." : "Captura OCR desactivada mediante atajo global.");
+          } catch (reason) { setRefineryOcrStatus(String(reason)); }
+        });
+      } catch (reason) {
+        if (active) setRefineryOcrStatus("No se pudo registrar el atajo global: " + String(reason));
+      }
+    })();
+    return () => { active = false; void unregisterAll().catch(() => {}); };
+  }, [refineryOcrConfig.shortcut, refineryOcrConfig.enabled, refineryOcrConfig.displayIndex, refineryOcrConfig.intervalMs]);
+
+  function captureOcrShortcut(event: KeyboardEvent<HTMLInputElement>) {
+    event.preventDefault();
+    const modifiers: string[] = [];
+    if (event.ctrlKey || event.metaKey) modifiers.push("CommandOrControl");
+    if (event.altKey) modifiers.push("Alt");
+    if (event.shiftKey) modifiers.push("Shift");
+    const key = event.code.startsWith("Key") ? event.code.slice(3) : event.code.startsWith("Digit") ? event.code.slice(5) : event.code;
+    if (["ControlLeft","ControlRight","ShiftLeft","ShiftRight","AltLeft","AltRight","MetaLeft","MetaRight"].includes(key)) return;
+    if (modifiers.length === 0) return;
+    const shortcut = [...modifiers, key].join("+");
+    localStorage.setItem("starlight.refineryOcrShortcut", shortcut);
+    setRefineryOcrConfig(current => ({ ...current, shortcut }));
+  }
+
   async function saveRefineryOcrConfig() {
     setError("");
     try {
-      const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", { config: refineryOcrConfig });
-      setRefineryOcrConfig(saved);
+      const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs } });
+      setRefineryOcrConfig(current => ({ ...saved, shortcut: current.shortcut }));
       setRefineryOcrStatus(saved.enabled ? "Configuración guardada; iniciando captura OCR…" : "OCR de refinería desactivado");
     } catch (reason) { setError(String(reason)); }
   }
@@ -437,6 +475,10 @@ export function App() {
         <h3>LECTURA OCR DE REFINERÍA</h3>
         <p>Captura localmente el monitor seleccionado y reconoce las órdenes de trabajo mediante Windows OCR nativo. No requiere instalar programas adicionales. La pantalla SETUP no crea registros: solo se registra una cola cuando se detecta PROCESSING, una Work Order y un temporizador válido. Las capturas no se envían a Internet.</p>
         <label className="setting-toggle"><input type="checkbox" checked={refineryOcrConfig.enabled} onChange={event => setRefineryOcrConfig(current => ({ ...current, enabled: event.target.checked }))}/> ACTIVAR CAPTURA OCR</label>
+        <label>ATAJO GLOBAL PARA ACTIVAR / DESACTIVAR
+          <input type="text" readOnly value={refineryOcrConfig.shortcut.replaceAll("CommandOrControl", "Ctrl")} onKeyDown={captureOcrShortcut} placeholder="Pulsa la combinación deseada" />
+          <small>Haz clic y pulsa una combinación con Ctrl, Alt o Mayús. Predeterminado: Ctrl + Mayús + F8.</small>
+        </label>
         <div className="refinery-ocr-options">
           <label>MONITOR
             <input type="number" min="0" max="8" value={refineryOcrConfig.displayIndex} onChange={event => setRefineryOcrConfig(current => ({ ...current, displayIndex: Math.max(0, Number(event.target.value) || 0) }))}/>

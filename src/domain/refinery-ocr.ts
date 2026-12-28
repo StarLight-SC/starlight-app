@@ -22,8 +22,9 @@ function parseWorkOrder(text: string): string | null {
 export function parseRefineryOcrText(text: string): RefineryQueueObservation | null {
   const lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
   const joined = lines.join(" ");
-  if (!/\bPROCESSING\b/i.test(joined)) return null;
-  const workOrderNumber = parseWorkOrder(joined);
+  const processingHeader = lines.find(line => /^PROCESSING\s+WORK\s*ORDER\s*[:#-]?\s*\d{1,3}$/i.test(line));
+  if (!processingHeader) return null;
+  const workOrderNumber = parseWorkOrder(processingHeader);
   if (!workOrderNumber) return null;
 
   const timerLineIndex = lines.findIndex(line => /TIME\s+REMAINING/i.test(line));

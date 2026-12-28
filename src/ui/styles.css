@@ -293,3 +293,5 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .refinery-ocr-summary strong{color:#e7a35f;font-size:10px;letter-spacing:.06em}
 .refinery-ocr-summary span,.refinery-ocr-summary small{color:#c6c0b8;font-size:11px}
 @media(max-width:620px){.refinery-ocr-options{grid-template-columns:1fr}}
+
+.refinery-ocr-preview{max-height:180px;overflow:auto;margin:10px 0 0;padding:12px;border:1px solid #49433b;border-radius:6px;background:#0b0d0e;color:#b9c9b8;font:11px/1.5 Consolas,monospace;white-space:pre-wrap}

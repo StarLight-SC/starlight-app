@@ -2,6 +2,8 @@
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::Serialize;
+use futures_util::StreamExt;
+use tokio_tungstenite::{connect_async, tungstenite::{client::IntoClientRequest, http::header::AUTHORIZATION, http::HeaderValue, Message}};
 use std::{
     fs::File,
     io::{BufRead, BufReader, Seek, SeekFrom},
@@ -54,13 +56,15 @@ fn balance_confirms_trade(before: Option<i64>, after: Option<i64>, expected: Opt
     let direction_matches = if kind == "buy" { actual < 0 } else { actual > 0 };
     direction_matches && actual.unsigned_abs().abs_diff(expected as u64) <= 2
 }
-use tauri::{Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 const DEFAULT_LOG_PATH: &str =
     r"C:\Program Files\Roberts Space Industries\StarCitizen\LIVE\Game.log";
 const CREDENTIAL_SERVICE: &str = "Starlight Companion";
 const CREDENTIAL_USER: &str = "telemetry-passphrase";
 const RECOVERY_HOURS: i64 = 168;
+
+struct CompanionListenerState { running: Arc<AtomicBool> }
 
 struct MonitorState {
     running: Arc<AtomicBool>,
@@ -617,6 +621,64 @@ async fn poll_companion_pairing(pairing_id: String, poll_secret: String) -> Resu
     Ok(false)
 }
 
+async fn companion_notification_loop(app: AppHandle, running: Arc<AtomicBool>) {
+    while running.load(Ordering::SeqCst) {
+        let Some(token) = stored_companion_token() else { break; };
+        let ws_base = COMPANION_API_BASE.replacen("https://", "wss://", 1).replacen("http://", "ws://", 1);
+        let url = format!("{ws_base}/api/companion/notifications/connect");
+        let connection = async {
+            let mut request = url.into_client_request().map_err(|error| error.to_string())?;
+            let auth = HeaderValue::from_str(&format!("Bearer {token}")).map_err(|error| error.to_string())?;
+            request.headers_mut().insert(AUTHORIZATION, auth);
+            connect_async(request).await.map_err(|error| error.to_string())
+        }.await;
+        match connection {
+            Ok((mut socket, _)) => {
+                while running.load(Ordering::SeqCst) {
+                    match socket.next().await {
+                        Some(Ok(Message::Text(message))) if message.contains("import_requested") => {
+                            let _ = app.emit("companion-import-requested", ());
+                        }
+                        Some(Ok(Message::Ping(payload))) => {
+                            let _ = socket.send(Message::Pong(payload)).await;
+                        }
+                        Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                        _ => {}
+                    }
+                }
+                let _ = socket.close(None).await;
+            }
+            Err(error) => {
+                let _ = app.emit("companion-notification-status", format!("Canal de importación desconectado: {error}"));
+            }
+        }
+        if running.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+    }
+    running.store(false, Ordering::SeqCst);
+}
+
+#[tauri::command]
+fn start_companion_notification_listener(app: AppHandle, state: State<'_, CompanionListenerState>) -> Result<(), String> {
+    if stored_companion_token().is_none() { return Err("Starlight App no está vinculada.".to_string()); }
+    if state.running.swap(true, Ordering::SeqCst) { return Ok(()); }
+    let running = Arc::clone(&state.running);
+    thread::spawn(move || {
+        let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+            Ok(runtime) => runtime,
+            Err(error) => { running.store(false, Ordering::SeqCst); let _ = app.emit("companion-notification-status", error.to_string()); return; }
+        };
+        runtime.block_on(companion_notification_loop(app, running));
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn stop_companion_notification_listener(state: State<'_, CompanionListenerState>) {
+    state.running.store(false, Ordering::SeqCst);
+}
+
 #[tauri::command]
 async fn get_companion_pending_imports() -> Result<Vec<CompanionPendingSession>, String> {
     let token = stored_companion_token().ok_or_else(|| "Starlight App no está vinculada.".to_string())?;
@@ -680,6 +742,7 @@ fn main() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(CompanionListenerState { running: Arc::new(AtomicBool::new(false)) })
         .manage(MonitorState {
             running: Arc::new(AtomicBool::new(true)),
             path: Arc::new(Mutex::new(PathBuf::from(DEFAULT_LOG_PATH))),
@@ -716,6 +779,8 @@ fn main() {
             get_companion_linked,
             start_companion_pairing,
             poll_companion_pairing,
+            start_companion_notification_listener,
+            stop_companion_notification_listener,
             get_companion_pending_imports,
             complete_companion_import_session,
             reject_companion_import_session,

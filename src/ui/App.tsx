@@ -11,7 +11,7 @@ import { parseRefineryOcrText } from "../domain/refinery-ocr";
 type LogLinePayload = { line: string; line_number: number };
 type VerifiedCommercePayload = { line: string; line_number: number; location: string | null };
 type MonitorStatus = { running: boolean; watching: boolean; path: string };
-type RefineryOcrConfig = { enabled: boolean; displayIndex: number; intervalMs: number; shortcut: string };
+type RefineryOcrConfig = { enabled: boolean; displayIndex: number; intervalMs: number; shortcut: string; executablePath: string };
 type GameMetadata = { gameVersion?: string | null; game_version?: string | null; username?: string | null };
 type Section = "dashboard" | ActivityCategory | "ajustes";
 type TrackedCommerceEvent = CommerceEvent & { capturedAt?: number; verified?: boolean };
@@ -27,11 +27,12 @@ export function App() {
   const [monitorMessage, setMonitorMessage] = useState("Esperando Game.log");
   const [error, setError] = useState("");
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
-  const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500, shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? "CommandOrControl+Shift+F8" });
+  const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500, shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? "CommandOrControl+Shift+F8", executablePath: "" });
   const refineryOcrConfigRef = useRef(refineryOcrConfig);
   refineryOcrConfigRef.current = refineryOcrConfig;
   const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
+  const [gameWindowStatus, setGameWindowStatus] = useState("Buscando StarCitizen.exe…");
   const [refineryActivity, setRefineryActivity] = useState<RefineryActivity | null>(() => {
     try { return JSON.parse(localStorage.getItem("starlight.refineryActivity") ?? "null") as RefineryActivity | null; }
     catch { return null; }
@@ -382,11 +383,23 @@ export function App() {
     } catch (reason) { setError(String(reason)); }
   }
 
+  async function chooseStarCitizenExe() {
+    const selected = await open({ multiple: false, directory: false, title: "Seleccionar StarCitizen.exe", filters: [{ name: "Star Citizen", extensions: ["exe"] }] });
+    if (typeof selected === "string") setRefineryOcrConfig(current => ({ ...current, executablePath: selected }));
+  }
+
+  async function detectStarCitizen() {
+    try {
+      const status = await invoke<{ running: boolean; windowTitle: string | null; executablePath: string }>("get_star_citizen_status", { executablePath: refineryOcrConfig.executablePath });
+      setGameWindowStatus(status.running ? `Juego detectado · ${status.windowTitle || "Ventana principal"}` : "Juego no detectado · inicia Star Citizen");
+    } catch (reason) { setGameWindowStatus("No se pudo detectar el juego: " + String(reason)); }
+  }
+
   async function testRefineryOcr() {
     setError("");
     setRefineryOcrStatus("Realizando captura de prueba…");
     try {
-      const text = await invoke<string>("test_refinery_ocr", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs } });
+      const text = await invoke<string>("test_refinery_ocr", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs, executablePath: refineryOcrConfig.executablePath } });
       setRefineryOcrPreview(text.slice(0, 900));
       setRefineryOcrStatus("Captura correcta. Texto reconocido localmente.");
     } catch (reason) {
@@ -408,7 +421,7 @@ export function App() {
             const current = refineryOcrConfigRef.current;
             const nextEnabled = !current.enabled;
             const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", {
-              config: { enabled: nextEnabled, displayIndex: current.displayIndex, intervalMs: current.intervalMs }
+              config: { enabled: nextEnabled, displayIndex: current.displayIndex, intervalMs: current.intervalMs, executablePath: current.executablePath }
             });
             setRefineryOcrConfig(value => ({ ...saved, shortcut: value.shortcut }));
             setRefineryOcrStatus(saved.enabled ? "Captura OCR activada mediante atajo global." : "Captura OCR desactivada mediante atajo global.");
@@ -420,6 +433,13 @@ export function App() {
     })();
     return () => { active = false; void unregister(shortcut).catch(() => {}); };
   }, [refineryOcrConfig.shortcut]);
+
+  useEffect(() => {
+    if (section !== "ajustes") return;
+    void detectStarCitizen();
+    const timer = window.setInterval(() => { void detectStarCitizen(); }, 5000);
+    return () => window.clearInterval(timer);
+  }, [section, refineryOcrConfig.executablePath]);
 
   function captureOcrShortcut(event: KeyboardEvent<HTMLInputElement>) {
     event.preventDefault();
@@ -443,7 +463,7 @@ export function App() {
     setRefineryOcrStatus(enabled ? "Activando captura OCR automática…" : "Deteniendo captura OCR…");
     try {
       const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", {
-        config: { enabled: next.enabled, displayIndex: next.displayIndex, intervalMs: next.intervalMs }
+        config: { enabled: next.enabled, displayIndex: next.displayIndex, intervalMs: next.intervalMs, executablePath: next.executablePath }
       });
       setRefineryOcrConfig(value => ({ ...saved, shortcut: value.shortcut }));
       setRefineryOcrStatus(saved.enabled ? "Captura OCR automática activa." : "Captura OCR detenida.");
@@ -496,16 +516,19 @@ export function App() {
       </div>
       <div className="settings-section refinery-ocr-settings">
         <h3>LECTURA OCR DE REFINERÍA</h3>
-        <p>Captura localmente el monitor seleccionado y reconoce las órdenes de trabajo mediante Windows OCR nativo. No requiere instalar programas adicionales. La pantalla SETUP no crea registros: solo se registra una cola cuando se detecta PROCESSING, una Work Order y un temporizador válido. Las capturas no se envían a Internet.</p>
-        <label className="setting-toggle"><input type="checkbox" checked={refineryOcrConfig.enabled} onChange={event => { void setRefineryOcrEnabled(event.target.checked); }}/> ACTIVAR CAPTURA OCR</label>
+        <p>La captura se limita a la ventana de Star Citizen (StarCitizen.exe). No se captura el escritorio ni otras aplicaciones. Windows OCR procesa las imágenes localmente; no se envían a Internet.</p>
+        <div className="pathbar">
+          <input aria-label="Ruta de StarCitizen.exe" value={refineryOcrConfig.executablePath} onChange={event => setRefineryOcrConfig(current => ({ ...current, executablePath: event.target.value }))} placeholder="Ruta de instalación de StarCitizen.exe" spellCheck={false}/>
+          <button className="secondary-action" onClick={chooseStarCitizenExe}>BUSCAR STAR CITIZEN</button>
+          <button onClick={saveRefineryOcrConfig}>GUARDAR RUTA</button>
+        </div>
+        <p className="telemetry-status" role="status">{gameWindowStatus}</p>
+        <label className="setting-toggle"><input type="checkbox" checked={refineryOcrConfig.enabled} onChange={event => { void setRefineryOcrEnabled(event.target.checked); }}/> ACTIVAR CAPTURA OCR AUTOMÁTICA</label>
         <label>ATAJO GLOBAL PARA ACTIVAR / DESACTIVAR
           <input type="text" readOnly value={refineryOcrConfig.shortcut.replaceAll("CommandOrControl", "Ctrl")} onKeyDown={captureOcrShortcut} placeholder="Pulsa la combinación deseada" />
           <small>Haz clic y pulsa una combinación con Ctrl, Alt o Mayús. Predeterminado: Ctrl + Mayús + F8.</small>
         </label>
         <div className="refinery-ocr-options">
-          <label>MONITOR
-            <input type="number" min="0" max="8" value={refineryOcrConfig.displayIndex} onChange={event => setRefineryOcrConfig(current => ({ ...current, displayIndex: Math.max(0, Number(event.target.value) || 0) }))}/>
-          </label>
           <label>INTERVALO DE CAPTURA
             <select value={refineryOcrConfig.intervalMs} onChange={event => setRefineryOcrConfig(current => ({ ...current, intervalMs: Number(event.target.value) }))}>
               <option value={1000}>1 segundo</option><option value={2500}>2,5 segundos</option><option value={5000}>5 segundos</option><option value={10000}>10 segundos</option><option value={15000}>15 segundos</option>

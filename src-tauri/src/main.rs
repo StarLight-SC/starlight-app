@@ -181,6 +181,23 @@ fn save_refinery_ocr_config(
     Ok(saved)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StarCitizenStatus { running: bool, window_title: Option<String>, executable_path: String }
+
+#[tauri::command]
+fn get_star_citizen_status(executable_path: String) -> StarCitizenStatus {
+    #[cfg(target_os = "windows")]
+    {
+        let window = find_star_citizen_window().ok();
+        let running = window.is_some();
+        let window_title = window.and_then(|value| value.title().ok());
+        StarCitizenStatus { running, window_title, executable_path }
+    }
+    #[cfg(not(target_os = "windows"))]
+    { StarCitizenStatus { running: false, window_title: None, executable_path } }
+}
+
 struct CompanionListenerState { running: Arc<AtomicBool> }
 
 struct MonitorState {
@@ -924,6 +941,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             set_log_path,
             get_refinery_ocr_config,
+            get_star_citizen_status,
             test_refinery_ocr,
             save_refinery_ocr_config,
             get_monitor_status,

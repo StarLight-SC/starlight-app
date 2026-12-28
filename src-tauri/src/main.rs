@@ -101,7 +101,7 @@ impl windows_capture::capture::GraphicsCaptureApiHandler for OcrWindowCapture {
         let height = frame.height();
         let mut buffer = frame.buffer()?;
         let mut packed = Vec::new();
-        let pixels = buffer.as_nopadding_buffer(&mut packed).to_vec();
+        let pixels = buffer.as_nopadding_buffer()?.to_vec();
         *self.output.lock().map_err(|_| "No se pudo guardar el fotograma OCR")? = Some((width, height, pixels));
         Ok(())
     }
@@ -113,9 +113,8 @@ fn find_star_citizen_window() -> Result<windows_capture::window::Window, String>
     let mut candidates = Window::enumerate().map_err(|e| format!("No se pudieron enumerar ventanas: {e}"))?
         .into_iter()
         .filter(|window| window.process_name().map(|name| name.eq_ignore_ascii_case("StarCitizen.exe")).unwrap_or(false))
-        .filter(|window| window.width().unwrap_or(0) >= 800 && window.height().unwrap_or(0) >= 450)
+        .filter(|window| window.rect().map(|rect| rect.right - rect.left >= 800 && rect.bottom - rect.top >= 450).unwrap_or(false))
         .collect::<Vec<_>>();
-    candidates.sort_by_key(|window| std::cmp::Reverse(window.width().unwrap_or(0) as i64 * window.height().unwrap_or(0) as i64));
     candidates.into_iter().next().ok_or_else(|| "StarCitizen.exe no está ejecutándose o no tiene una ventana capturable.".to_string())
 }
 
@@ -127,6 +126,7 @@ fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
     let window = find_star_citizen_window()?;
     let output = Arc::new(Mutex::new(None));
     let settings = Settings::new(window, CursorCaptureSettings::WithoutCursor, DrawBorderSettings::WithoutBorder, SecondaryWindowSettings::Exclude, MinimumUpdateIntervalSettings::Default, DirtyRegionSettings::Default, ColorFormat::Rgba8, Arc::clone(&output));
+    use windows_capture::capture::GraphicsCaptureApiHandler;
     let control = OcrWindowCapture::start_free_threaded(settings).map_err(|e| format!("No se pudo iniciar la captura de Star Citizen: {e}"))?;
     let deadline = Instant::now() + Duration::from_secs(3);
     let frame = loop {

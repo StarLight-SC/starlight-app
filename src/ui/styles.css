@@ -295,3 +295,12 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 @media(max-width:620px){.refinery-ocr-options{grid-template-columns:1fr}}
 
 .refinery-ocr-preview{max-height:180px;overflow:auto;margin:10px 0 0;padding:12px;border:1px solid #49433b;border-radius:6px;background:#0b0d0e;color:#b9c9b8;font:11px/1.5 Consolas,monospace;white-space:pre-wrap}
+
+/* Control flotante del OCR de refinería */
+.refinery-capture-overlay{position:fixed;right:22px;bottom:20px;z-index:9000;display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid #55402c;border-radius:8px;background:rgba(15,17,18,.96);box-shadow:0 8px 28px #0009;backdrop-filter:blur(8px)}
+.refinery-capture-indicator{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#a87943}
+.refinery-capture-overlay.is-active .refinery-capture-indicator{background:#45d59a;box-shadow:0 0 9px #45d59a99}
+.refinery-capture-label{color:#d9c6ae;font-size:9px;font-weight:800;letter-spacing:.08em;white-space:nowrap}
+.refinery-capture-overlay button{padding:7px 10px;border:1px solid #8a5a31;border-radius:5px;background:#21180f;color:#f0b274;font-size:9px;font-weight:800;letter-spacing:.05em;cursor:pointer}
+.refinery-capture-overlay.is-active button{border-color:#286747;background:#10251c;color:#8ce0ad}
+@media(max-width:600px){.refinery-capture-overlay{right:10px;bottom:10px;gap:7px;padding:7px}.refinery-capture-label{font-size:8px}}

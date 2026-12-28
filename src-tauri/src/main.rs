@@ -705,7 +705,7 @@ async fn complete_companion_import_session(session_id: String, records: Vec<Comp
         .timeout(Duration::from_secs(20))
         .build().map_err(|error| error.to_string())?;
     let response = client.post(format!("{COMPANION_API_BASE}/api/companion/import-sessions/{session_id}/complete"))
-        .bearer_auth(token)
+        .bearer_auth(&token)
         .json(&serde_json::json!({ "records": records }))
         .send().await.map_err(|error| format!("No se pudieron enviar las transacciones: {error}"))?;
     if !response.status().is_success() { return Err(companion_error(response).await); }

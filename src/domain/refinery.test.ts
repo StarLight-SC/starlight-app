@@ -7,18 +7,23 @@ import {
   type RefineryQueueObservation,
 } from "./refinery";
 
+const materials = [
+  { material: "Gold", quality: 553, yieldScu: 56, toDo: 57, done: 0 },
+  { material: "Savrilium", quality: 322, yieldScu: 241, toDo: 242, done: 0 },
+  { material: "Savrilium", quality: 878, yieldScu: 96, toDo: 97, done: 0 },
+];
+
 const row = (overrides: Partial<RefineryQueueObservation> = {}): RefineryQueueObservation => ({
-  slot: "1",
-  activeIndicator: true,
-  timerText: "12:30",
-  material: "Quantanium",
-  quantity: 8,
-  quantityUnit: "SCU",
+  workOrderNumber: "1",
+  processing: true,
+  timerText: "53m 35s",
   method: "Ferron Exchange",
+  materials,
+  totalCostUec: 8191,
   ...overrides,
 });
 
-describe("refinery OCR queue lifecycle", () => {
+describe("refinery OCR work-order lifecycle", () => {
   it("parses mm:ss and hh:mm:ss countdowns", () => {
     expect(parseRefineryTimer("12:30")).toBe(750);
     expect(parseRefineryTimer("01:12:30")).toBe(4350);
@@ -26,41 +31,42 @@ describe("refinery OCR queue lifecycle", () => {
     expect(parseRefineryTimer("consulting method")).toBeNull();
   });
 
-  it("does not create an activity while browsing methods or without a valid timer", () => {
-    expect(applyRefinerySnapshot(null, [row({ activeIndicator: false })])).toBeNull();
+  it("does not create an activity during SETUP, before a Work Order is accepted", () => {
+    expect(applyRefinerySnapshot(null, [row({ processing: false })])).toBeNull();
     expect(applyRefinerySnapshot(null, [row({ timerText: null })])).toBeNull();
   });
 
-  it("creates one activity and does not duplicate a queue across repeated OCR frames", () => {
+  it("creates one queue per Work Order and preserves all material lines in it", () => {
+    const activity = applyRefinerySnapshot(null, [row()], "2026-12-28T10:00:00.000Z")!;
+    expect(activity.queues).toHaveLength(1);
+    expect(activity.queues[0].workOrderNumber).toBe("1");
+    expect(activity.queues[0].materials).toHaveLength(3);
+    expect(activity.queues[0].materials[1].material).toBe("Savrilium");
+    expect(activity.queues[0].totalCostUec).toBe(8191);
+  });
+
+  it("does not duplicate a Work Order across repeated OCR frames", () => {
     const first = applyRefinerySnapshot(null, [row()], "2026-12-28T10:00:00.000Z")!;
-    const second = applyRefinerySnapshot(first, [row({ timerText: "12:24" })], "2026-12-28T10:00:06.000Z")!;
+    const second = applyRefinerySnapshot(first, [row({ timerText: "53m 29s" })], "2026-12-28T10:00:06.000Z")!;
     expect(second.id).toBe(first.id);
     expect(second.queues).toHaveLength(1);
-    expect(second.queues[0].remainingSeconds).toBe(744);
+    expect(second.queues[0].remainingSeconds).toBe(3209);
   });
 
-  it("tracks multiple queue slots independently inside the same activity", () => {
-    const activity = applyRefinerySnapshot(null, [row(), row({ slot: "2", material: "Bexalite", quantity: 4 })])!;
+  it("tracks multiple Work Orders independently inside the same activity", () => {
+    const activity = applyRefinerySnapshot(null, [row(), row({ workOrderNumber: "2", materials: [materials[0]] })])!;
     expect(activity.queues).toHaveLength(2);
-    expect(Object.keys(activity.activeSlots)).toEqual(["1", "2"]);
+    expect(Object.keys(activity.activeWorkOrders)).toEqual(["1", "2"]);
   });
 
-  it("finishes a queue only when its slot is explicitly observed inactive", () => {
+  it("does not finish a queue on a missing OCR frame, only on explicit inactive state", () => {
     const first = applyRefinerySnapshot(null, [row()], "2026-12-28T10:00:00.000Z")!;
     const unreadable = applyRefinerySnapshot(first, [], "2026-12-28T10:01:00.000Z")!;
     expect(unreadable.queues[0].status).toBe("processing");
-    const finished = applyRefinerySnapshot(unreadable, [row({ activeIndicator: false, timerText: null })], "2026-12-28T10:02:00.000Z")!;
+    const finished = applyRefinerySnapshot(unreadable, [row({ processing: false, timerText: null })], "2026-12-28T10:02:00.000Z")!;
     expect(finished.queues[0].status).toBe("finished");
     expect(finished.queues[0].finishedAt).toBe("2026-12-28T10:02:00.000Z");
-    expect(finished.activeSlots["1"]).toBeUndefined();
-  });
-
-  it("keeps a completed queue in the activity history when a new queue uses its slot", () => {
-    const first = applyRefinerySnapshot(null, [row()], "2026-12-28T10:00:00.000Z")!;
-    const next = applyRefinerySnapshot(first, [row({ material: "Bexalite", quantity: 4 })], "2026-12-28T10:10:00.000Z")!;
-    expect(next.queues).toHaveLength(2);
-    expect(next.queues[0].status).toBe("finished");
-    expect(next.queues[1].status).toBe("processing");
+    expect(finished.activeWorkOrders["1"]).toBeUndefined();
   });
 
   it("keeps the activity open until explicitly closed", () => {
@@ -72,11 +78,11 @@ describe("refinery OCR queue lifecycle", () => {
     expect(closed.closedAt).toBe("2026-12-28T11:00:00.000Z");
   });
 
-  it("matches a later sale by material and quantity, but leaves ambiguous matches unassigned", () => {
+  it("matches a later sale by material and expected yield, but leaves ambiguous matches unassigned", () => {
     const activity = applyRefinerySnapshot(null, [row()], "2026-12-28T10:00:00.000Z")!;
-    const sale = { id: "sale-1", timestamp: "2026-12-28T11:00:00.000Z", commodityName: "Quantanium", scu: 8 };
+    const sale = { id: "sale-1", timestamp: "2026-12-28T11:00:00.000Z", commodityName: "Gold", scu: 56 };
     expect(matchSaleToRefineryQueue(activity, sale)).toMatchObject({ status: "matched", confidence: "exact" });
-    const duplicateQueue = applyRefinerySnapshot(activity, [row({ slot: "2" })], "2026-12-28T10:05:00.000Z")!;
-    expect(matchSaleToRefineryQueue(duplicateQueue, sale).status).toBe("ambiguous");
+    const duplicate = applyRefinerySnapshot(activity, [row({ workOrderNumber: "2" })], "2026-12-28T10:05:00.000Z")!;
+    expect(matchSaleToRefineryQueue(duplicate, sale).status).toBe("ambiguous");
   });
 });

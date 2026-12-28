@@ -10,7 +10,7 @@ import { parseRefineryOcrText } from "../domain/refinery-ocr";
 type LogLinePayload = { line: string; line_number: number };
 type VerifiedCommercePayload = { line: string; line_number: number; location: string | null };
 type MonitorStatus = { running: boolean; watching: boolean; path: string };
-type RefineryOcrConfig = { enabled: boolean; tesseractPath: string; displayIndex: number; intervalMs: number };
+type RefineryOcrConfig = { enabled: boolean; displayIndex: number; intervalMs: number };
 type GameMetadata = { gameVersion?: string | null; game_version?: string | null; username?: string | null };
 type Section = "dashboard" | ActivityCategory | "ajustes";
 type TrackedCommerceEvent = CommerceEvent & { capturedAt?: number; verified?: boolean };
@@ -26,7 +26,7 @@ export function App() {
   const [monitorMessage, setMonitorMessage] = useState("Esperando Game.log");
   const [error, setError] = useState("");
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
-  const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, tesseractPath: "", displayIndex: 0, intervalMs: 2500 });
+  const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500 });
   const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
   const [refineryActivity, setRefineryActivity] = useState<RefineryActivity | null>(() => {
@@ -379,12 +379,6 @@ export function App() {
     } catch (reason) { setError(String(reason)); }
   }
 
-  async function chooseTesseractPath() {
-    setError("");
-    const selected = await open({ multiple: false, directory: false, title: "Seleccionar Tesseract OCR", filters: [{ name: "Ejecutable de Windows", extensions: ["exe"] }] });
-    if (typeof selected === "string") setRefineryOcrConfig(current => ({ ...current, tesseractPath: selected }));
-  }
-
   async function testRefineryOcr() {
     setError("");
     setRefineryOcrStatus("Realizando captura de prueba…");
@@ -441,7 +435,7 @@ export function App() {
       </div>
       <div className="settings-section refinery-ocr-settings">
         <h3>LECTURA OCR DE REFINERÍA</h3>
-        <p>Captura localmente el monitor seleccionado y reconoce las órdenes de trabajo de Star Citizen. Requiere Tesseract OCR instalado en Windows; selecciona su tesseract.exe. La pantalla SETUP no crea registros: solo se registra una cola cuando se detecta PROCESSING, una Work Order y un temporizador válido. Las capturas no se envían a Internet.</p>
+        <p>Captura localmente el monitor seleccionado y reconoce las órdenes de trabajo mediante Windows OCR nativo. No requiere instalar programas adicionales. La pantalla SETUP no crea registros: solo se registra una cola cuando se detecta PROCESSING, una Work Order y un temporizador válido. Las capturas no se envían a Internet.</p>
         <label className="setting-toggle"><input type="checkbox" checked={refineryOcrConfig.enabled} onChange={event => setRefineryOcrConfig(current => ({ ...current, enabled: event.target.checked }))}/> ACTIVAR CAPTURA OCR</label>
         <div className="pathbar"><input aria-label="Ruta de Tesseract OCR" value={refineryOcrConfig.tesseractPath} onChange={event => setRefineryOcrConfig(current => ({ ...current, tesseractPath: event.target.value }))} placeholder="Ruta de tesseract.exe" spellCheck={false}/><button className="secondary-action" onClick={chooseTesseractPath}>Buscar OCR…</button></div>
         <div className="refinery-ocr-options">

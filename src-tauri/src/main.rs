@@ -906,7 +906,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             set_log_path,
-            get_refinery_ocr_config,
+            get_refinery_ocr_config,\n            test_refinery_ocr,
             save_refinery_ocr_config,
             get_monitor_status,
             get_recent_commerce_events,

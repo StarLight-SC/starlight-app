@@ -255,8 +255,11 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 }
 @media(prefers-reduced-motion:reduce){.companion-inline-request{animation:none}}
 
-/* Validación y restablecimiento individual de importaciones */
+/* Clasificación importada: mantener el desplegable, resaltando texto y borde en verde */
+.category-select.is-validated,.category-select.is-validated:disabled{border-color:#287b55!important;color:#58e39b!important;background:#10251c!important;opacity:1!important;cursor:not-allowed!important;-webkit-text-fill-color:#58e39b!important}
+.category-select.is-validated:focus{outline:1px solid #287b55!important}
+
+/* Restablecimiento individual de importaciones */
 .imported-actions{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
 .import-reset-button{display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;padding:0;border:1px solid #76502f;border-radius:6px;background:#1b1713;color:#e5ad73;font-size:17px;line-height:1;cursor:pointer;transition:background .16s,border-color .16s,transform .16s}
 .import-reset-button:hover{background:#352316;border-color:#d58b3e;transform:rotate(-25deg)}
-.category-validated{display:inline-flex;align-items:center;gap:5px;max-width:230px;padding:7px 9px;border:1px solid #286747;border-radius:5px;background:#10251c;color:#70d9a0;font-size:10px;font-weight:750;letter-spacing:.035em;white-space:nowrap}

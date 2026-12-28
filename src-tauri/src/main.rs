@@ -85,36 +85,74 @@ struct RefineryOcrState {
 }
 
 #[cfg(target_os = "windows")]
-fn capture_refinery_ocr(config: &RefineryOcrConfig) -> Result<String, String> {
-    use windows::{
-        Graphics::Imaging::BitmapDecoder,
-        Media::Ocr::OcrEngine,
-        Storage::Streams::{DataWriter, InMemoryRandomAccessStream},
+struct OcrWindowCapture { output: Arc<Mutex<Option<(u32, u32, Vec<u8>)>>> }
+
+#[cfg(target_os = "windows")]
+impl windows_capture::capture::GraphicsCaptureApiHandler for OcrWindowCapture {
+    type Flags = Arc<Mutex<Option<(u32, u32, Vec<u8>)>>>;
+    type Error = Box<dyn std::error::Error + Send + Sync>;
+
+    fn new(ctx: windows_capture::capture::Context<Self::Flags>) -> Result<Self, Self::Error> {
+        Ok(Self { output: ctx.flags })
+    }
+
+    fn on_frame_arrived(&mut self, frame: &mut windows_capture::frame::Frame, _control: windows_capture::graphics_capture_api::InternalCaptureControl) -> Result<(), Self::Error> {
+        let width = frame.width();
+        let height = frame.height();
+        let mut buffer = frame.buffer()?;
+        let mut packed = Vec::new();
+        let pixels = buffer.as_nopadding_buffer(&mut packed).to_vec();
+        *self.output.lock().map_err(|_| "No se pudo guardar el fotograma OCR")? = Some((width, height, pixels));
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn find_star_citizen_window() -> Result<windows_capture::window::Window, String> {
+    use windows_capture::window::Window;
+    let mut candidates = Window::enumerate().map_err(|e| format!("No se pudieron enumerar ventanas: {e}"))?
+        .into_iter()
+        .filter(|window| window.process_name().map(|name| name.eq_ignore_ascii_case("StarCitizen.exe")).unwrap_or(false))
+        .filter(|window| window.width().unwrap_or(0) >= 800 && window.height().unwrap_or(0) >= 450)
+        .collect::<Vec<_>>();
+    candidates.sort_by_key(|window| std::cmp::Reverse(window.width().unwrap_or(0) as i64 * window.height().unwrap_or(0) as i64));
+    candidates.into_iter().next().ok_or_else(|| "StarCitizen.exe no está ejecutándose o no tiene una ventana capturable.".to_string())
+}
+
+#[cfg(target_os = "windows")]
+fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
+    use windows::{Graphics::Imaging::BitmapDecoder, Media::Ocr::OcrEngine, Storage::Streams::{DataWriter, InMemoryRandomAccessStream}};
+    use windows_capture::settings::{ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings, MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings};
+
+    let window = find_star_citizen_window()?;
+    let output = Arc::new(Mutex::new(None));
+    let settings = Settings::new(window, CursorCaptureSettings::WithoutCursor, DrawBorderSettings::WithoutBorder, SecondaryWindowSettings::Exclude, MinimumUpdateIntervalSettings::Default, DirtyRegionSettings::Default, ColorFormat::Rgba8, Arc::clone(&output));
+    let control = OcrWindowCapture::start_free_threaded(settings).map_err(|e| format!("No se pudo iniciar la captura de Star Citizen: {e}"))?;
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let frame = loop {
+        if let Some(frame) = output.lock().map_err(|_| "No se pudo leer el fotograma OCR")?.take() { break frame; }
+        if Instant::now() >= deadline {
+            let _ = control.stop();
+            return Err("Star Citizen no entregó un fotograma capturable. Comprueba que la ventana esté visible.".into());
+        }
+        thread::sleep(Duration::from_millis(30));
     };
-
-    let displays = screenshots::Screen::all().map_err(|error| format!("No se pudieron enumerar las pantallas: {error}"))?;
-    let screen = displays.get(config.display_index).ok_or_else(|| "El monitor seleccionado no está disponible.".to_string())?;
-    let frame = screen.capture().map_err(|error| format!("No se pudo capturar la pantalla: {error}"))?;
+    let _ = control.stop();
+    let (width, height, pixels) = frame;
+    let rgba = image::RgbaImage::from_raw(width, height, pixels).ok_or_else(|| "El fotograma capturado tiene dimensiones no válidas.".to_string())?;
     let mut png = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgba8(frame).write_to(&mut png, image::ImageFormat::Png)
-        .map_err(|error| format!("No se pudo preparar la captura para OCR: {error}"))?;
-
-    let stream = InMemoryRandomAccessStream::new().map_err(|e| format!("No se pudo crear el flujo OCR de Windows: {e}"))?;
-    let writer = DataWriter::CreateDataWriter(&stream).map_err(|e| format!("No se pudo preparar la imagen para Windows OCR: {e}"))?;
-    writer.WriteBytes(png.get_ref()).map_err(|e| format!("No se pudo transferir la captura a Windows OCR: {e}"))?;
-    writer.StoreAsync().map_err(|e| e.to_string())?.get().map_err(|e| format!("No se pudo cargar la captura: {e}"))?;
-    writer.FlushAsync().map_err(|e| e.to_string())?.get().map_err(|e| format!("No se pudo finalizar la captura: {e}"))?;
+    image::DynamicImage::ImageRgba8(rgba).write_to(&mut png, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    let stream = InMemoryRandomAccessStream::new().map_err(|e| e.to_string())?;
+    let writer = DataWriter::CreateDataWriter(&stream).map_err(|e| e.to_string())?;
+    writer.WriteBytes(png.get_ref()).map_err(|e| e.to_string())?;
+    writer.StoreAsync().map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
+    writer.FlushAsync().map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
     writer.DetachStream().map_err(|e| e.to_string())?;
     stream.Seek(0).map_err(|e| e.to_string())?;
-
-    let decoder = BitmapDecoder::CreateAsync(&stream).map_err(|e| e.to_string())?.get()
-        .map_err(|e| format!("Windows no pudo decodificar la captura: {e}"))?;
-    let bitmap = decoder.GetSoftwareBitmapAsync().map_err(|e| e.to_string())?.get()
-        .map_err(|e| format!("Windows no pudo preparar la imagen OCR: {e}"))?;
-    let engine = OcrEngine::TryCreateFromUserProfileLanguages()
-        .map_err(|e| format!("No se pudo iniciar Windows OCR: {e}"))?;
-    let result = engine.RecognizeAsync(&bitmap).map_err(|e| e.to_string())?.get()
-        .map_err(|e| format!("Windows OCR no pudo reconocer la captura: {e}"))?;
+    let decoder = BitmapDecoder::CreateAsync(&stream).map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
+    let bitmap = decoder.GetSoftwareBitmapAsync().map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|e| format!("No se pudo iniciar Windows OCR: {e}"))?;
+    let result = engine.RecognizeAsync(&bitmap).map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
     result.Text().map(|text| text.to_string()).map_err(|e| e.to_string())
 }
 

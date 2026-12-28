@@ -644,9 +644,6 @@ async fn companion_notification_loop(app: AppHandle, running: Arc<AtomicBool>) {
                                 Some(Ok(Message::Text(message))) if message.contains("import_requested") => {
                                     let _ = app.emit("companion-import-requested", ());
                                 }
-                                Some(Ok(Message::Ping(payload))) => {
-                                    let _ = socket.send(Message::Pong(payload)).await;
-                                }
                                 Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
                                 _ => {}
                             }

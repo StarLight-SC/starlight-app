@@ -112,8 +112,7 @@ fn capture_refinery_ocr(config: &RefineryOcrConfig) -> Result<String, String> {
     let bitmap = decoder.GetSoftwareBitmapAsync().map_err(|e| e.to_string())?.get()
         .map_err(|e| format!("Windows no pudo preparar la imagen OCR: {e}"))?;
     let engine = OcrEngine::TryCreateFromUserProfileLanguages()
-        .map_err(|e| format!("No se pudo iniciar Windows OCR: {e}"))?
-        .ok_or_else(|| "Windows OCR no está disponible con los idiomas instalados.".to_string())?;
+        .map_err(|e| format!("No se pudo iniciar Windows OCR: {e}"))?;
     let result = engine.RecognizeAsync(&bitmap).map_err(|e| e.to_string())?.get()
         .map_err(|e| format!("Windows OCR no pudo reconocer la captura: {e}"))?;
     result.Text().map(|text| text.to_string()).map_err(|e| e.to_string())

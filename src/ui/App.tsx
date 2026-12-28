@@ -30,6 +30,7 @@ export function App() {
   const [companionImportSessions, setCompanionImportSessions] = useState<{ id: string; activity_type: string; created_at: string; expires_at: string }[]>([]);
   const [importSelection, setImportSelection] = useState<Record<string, boolean>>({});
   const [importFeedback, setImportFeedback] = useState<{ message: string; section: string } | null>(null);
+  const [pendingImportReset, setPendingImportReset] = useState<{ eventId: string; label: string } | null>(null);
   const [importedEventIds, setImportedEventIds] = useState<string[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(IMPORTED_EVENTS_KEY) ?? "[]");
@@ -313,11 +314,16 @@ export function App() {
   function resetImportedEvent(eventId: string) {
     const event = events.find(item => item.id === eventId);
     if (!event || !importedEventIds.includes(eventId)) return;
-    const label = event.commodityName || event.id;
-    if (!window.confirm(`¿Restablecer el estado de importación de esta transacción (\${label})? Volverá a aparecer como pendiente y podrás editar su clasificación. No se borrará el historial local ni el registro ya enviado a la web.`)) return;
+    setPendingImportReset({ eventId, label: event.commodityName || event.id });
+  }
+
+  function confirmImportedEventReset() {
+    if (!pendingImportReset) return;
+    const { eventId } = pendingImportReset;
     setImportedEventIds(current => current.filter(id => id !== eventId));
     setImportSelection(current => { const next = { ...current }; delete next[eventId]; return next; });
     setImportFeedback({ message: "Estado de importación restablecido. La transacción vuelve a estar disponible para enviar.", section });
+    setPendingImportReset(null);
   }
 
   async function choosePath() {
@@ -408,7 +414,7 @@ export function App() {
       <section className="panel activity-panel">
         <div className="panel-heading">
           <div><h3>{section === "dashboard" ? "TRANSACCIONES DETECTADAS" : "REGISTROS DE ACTIVIDAD"}</h3><p>Historial local · últimos 7 días</p>
-            {importFeedback?.section === section && <p className={`companion-inline-feedback ${importFeedback.message.startsWith("No se pudo") ? "is-error" : "is-success"}`} role="status" aria-live="polite">{importFeedback.message.startsWith("No se pudo") ? "!" : "✓"} {importFeedback.message}</p>}
+
           </div>
           <div className="panel-heading-actions">
             {currentImportSession && <div className="companion-inline-actions">
@@ -422,6 +428,7 @@ export function App() {
             </div>
           </div>
         </div>
+        {importFeedback?.section === section && <div className={`companion-inline-feedback ${importFeedback.message.startsWith("No se pudo") ? "is-error" : "is-success"}`} role="status" aria-live="polite">{importFeedback.message.startsWith("No se pudo") ? "!" : "✓"} {importFeedback.message}</div>}
         {currentImportSession && <div className="companion-inline-request" role="status"><span className="companion-request-icon" aria-hidden="true">⇄</span><div><strong>SOLICITUD DE IMPORTACIÓN · {categoryLabels[currentImportSession.activity_type] ?? "ACTIVIDAD"}</strong><span>Selecciona las transacciones que quieres enviar a la web.</span><small>{pendingImportEvents.length} pendientes · {importableEvents.length - pendingImportEvents.length} ya importadas</small></div></div>}
         <div className="table-wrap"><table><thead><tr><th className="center-column">FECHA · HORA</th><th className="center-column">TIPO</th><th className="center-column">LUGAR</th><th className="center-column">MERCANCÍA</th><th className="numeric-column">CANTIDAD</th><th className="numeric-column">IMPORTE / SCU</th><th className="numeric-column">IMPORTE TOTAL</th>{section === "dashboard" && <th>CLASIFICAR</th>}<th className="imported-column">IMPORTADO</th>{currentImportSession && <th>IMPORTAR</th>}</tr></thead>
           <tbody>{pageEvents.map(event => <tr key={event.id}>
@@ -438,5 +445,16 @@ export function App() {
       </section>
       <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.17 <span>·</span> PROCESAMIENTO LOCAL</footer>
     </>}
+    {pendingImportReset && <div className="import-reset-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPendingImportReset(null); }}>
+      <section className="import-reset-dialog" role="dialog" aria-modal="true" aria-labelledby="import-reset-title" aria-describedby="import-reset-description">
+        <div className="import-reset-dialog-mark" aria-hidden="true">↺</div>
+        <h2 id="import-reset-title">RESTABLECER IMPORTACIÓN</h2>
+        <p id="import-reset-description">¿Quieres restablecer el estado de importación de <strong>{pendingImportReset.label}</strong>? La transacción volverá a estar disponible para enviar y podrás editar su clasificación. No se borrará el historial local ni el registro ya enviado a la web.</p>
+        <div className="import-reset-dialog-actions">
+          <button type="button" className="import-reset-cancel" onClick={() => setPendingImportReset(null)}>CANCELAR</button>
+          <button type="button" className="import-reset-confirm" onClick={confirmImportedEventReset}>CONFIRMAR RESTABLECIMIENTO</button>
+        </div>
+      </section>
+    </div>}
   </main>;
 }

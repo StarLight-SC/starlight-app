@@ -10,7 +10,7 @@ import { parseRefineryOcrText } from "../domain/refinery-ocr";
 type LogLinePayload = { line: string; line_number: number };
 type VerifiedCommercePayload = { line: string; line_number: number; location: string | null };
 type MonitorStatus = { running: boolean; watching: boolean; path: string };
-type RefineryOcrConfig = { enabled: boolean; displayIndex: number; intervalMs: number };
+type RefineryOcrConfig = { enabled: boolean; showOverlayControl: boolean; displayIndex: number; intervalMs: number };
 type GameMetadata = { gameVersion?: string | null; game_version?: string | null; username?: string | null };
 type Section = "dashboard" | ActivityCategory | "ajustes";
 type TrackedCommerceEvent = CommerceEvent & { capturedAt?: number; verified?: boolean };
@@ -26,7 +26,7 @@ export function App() {
   const [monitorMessage, setMonitorMessage] = useState("Esperando Game.log");
   const [error, setError] = useState("");
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
-  const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500 });
+  const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, showOverlayControl: true, displayIndex: 0, intervalMs: 2500 });
   const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
   const [refineryActivity, setRefineryActivity] = useState<RefineryActivity | null>(() => {
@@ -392,6 +392,16 @@ export function App() {
     }
   }
 
+  async function toggleRefineryOcrFromOverlay() {
+    const next = { ...refineryOcrConfig, enabled: !refineryOcrConfig.enabled };
+    setError("");
+    try {
+      const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", { config: next });
+      setRefineryOcrConfig(saved);
+      setRefineryOcrStatus(saved.enabled ? "Captura OCR activada desde el overlay" : "Captura OCR desactivada desde el overlay");
+    } catch (reason) { setError(String(reason)); }
+  }
+
   async function saveRefineryOcrConfig() {
     setError("");
     try {
@@ -437,6 +447,7 @@ export function App() {
         <h3>LECTURA OCR DE REFINERÍA</h3>
         <p>Captura localmente el monitor seleccionado y reconoce las órdenes de trabajo mediante Windows OCR nativo. No requiere instalar programas adicionales. La pantalla SETUP no crea registros: solo se registra una cola cuando se detecta PROCESSING, una Work Order y un temporizador válido. Las capturas no se envían a Internet.</p>
         <label className="setting-toggle"><input type="checkbox" checked={refineryOcrConfig.enabled} onChange={event => setRefineryOcrConfig(current => ({ ...current, enabled: event.target.checked }))}/> ACTIVAR CAPTURA OCR</label>
+        <label className="setting-toggle"><input type="checkbox" checked={refineryOcrConfig.showOverlayControl} onChange={event => setRefineryOcrConfig(current => ({ ...current, showOverlayControl: event.target.checked }))}/> MOSTRAR CONTROL DE CAPTURA EN OVERLAY</label>
         <div className="refinery-ocr-options">
           <label>MONITOR
             <input type="number" min="0" max="8" value={refineryOcrConfig.displayIndex} onChange={event => setRefineryOcrConfig(current => ({ ...current, displayIndex: Math.max(0, Number(event.target.value) || 0) }))}/>
@@ -518,6 +529,11 @@ export function App() {
       </section>
       <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.17 <span>·</span> PROCESAMIENTO LOCAL</footer>
     </>}
+    {refineryOcrConfig.showOverlayControl && <aside className={`refinery-capture-overlay ${refineryOcrConfig.enabled ? "is-active" : "is-inactive"}`} aria-label="Control de captura OCR de refinería">
+      <span className="refinery-capture-indicator" aria-hidden="true" />
+      <span className="refinery-capture-label">OCR REFINERÍA · {refineryOcrConfig.enabled ? "ACTIVO" : "INACTIVO"}</span>
+      <button type="button" onClick={toggleRefineryOcrFromOverlay} aria-pressed={refineryOcrConfig.enabled}>{refineryOcrConfig.enabled ? "DESACTIVAR" : "ACTIVAR"}</button>
+    </aside>}
     {pendingImportReset && <div className="import-reset-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPendingImportReset(null); }}>
       <section className="import-reset-dialog" role="dialog" aria-modal="true" aria-labelledby="import-reset-title" aria-describedby="import-reset-description">
         <div className="import-reset-dialog-mark" aria-hidden="true">↺</div>

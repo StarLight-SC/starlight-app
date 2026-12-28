@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::Serialize;
-use futures_util::StreamExt;
+use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::{connect_async, tungstenite::{client::IntoClientRequest, http::header::AUTHORIZATION, http::HeaderValue, Message}};
 use std::{
     fs::File,
@@ -634,16 +634,23 @@ async fn companion_notification_loop(app: AppHandle, running: Arc<AtomicBool>) {
         }.await;
         match connection {
             Ok((mut socket, _)) => {
-                while running.load(Ordering::SeqCst) {
-                    match socket.next().await {
-                        Some(Ok(Message::Text(message))) if message.contains("import_requested") => {
-                            let _ = app.emit("companion-import-requested", ());
+                loop {
+                    tokio::select! {
+                        _ = tokio::time::sleep(Duration::from_millis(500)) => {
+                            if !running.load(Ordering::SeqCst) { break; }
                         }
-                        Some(Ok(Message::Ping(payload))) => {
-                            let _ = socket.send(Message::Pong(payload)).await;
+                        message = socket.next() => {
+                            match message {
+                                Some(Ok(Message::Text(message))) if message.contains("import_requested") => {
+                                    let _ = app.emit("companion-import-requested", ());
+                                }
+                                Some(Ok(Message::Ping(payload))) => {
+                                    let _ = socket.send(Message::Pong(payload)).await;
+                                }
+                                Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
+                                _ => {}
+                            }
                         }
-                        Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
-                        _ => {}
                     }
                 }
                 let _ = socket.close(None).await;

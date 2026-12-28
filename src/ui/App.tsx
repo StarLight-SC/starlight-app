@@ -439,6 +439,26 @@ export function App() {
         <p>Al iniciar, recupera las compras y ventas de todas las sesiones de hoy desde LIVE\\logbackups y el Game.log activo. Después continúa leyendo el archivo activo en tiempo real.</p>
         <div className="pathbar"><input aria-label="Ruta de Game.log" value={logPath} onChange={event => setLogPath(event.target.value)} spellCheck={false}/><button className="secondary-action" onClick={choosePath}>Cambiar ruta…</button><button onClick={savePath}>Guardar ruta</button></div>
       </div>
+      <div className="settings-section refinery-ocr-settings">
+        <h3>LECTURA OCR DE REFINERÍA</h3>
+        <p>Captura localmente el monitor seleccionado y reconoce las órdenes de trabajo de Star Citizen. Requiere Tesseract OCR instalado en Windows; selecciona su tesseract.exe. La pantalla SETUP no crea registros: solo se registra una cola cuando se detecta PROCESSING, una Work Order y un temporizador válido. Las capturas no se envían a Internet.</p>
+        <label className="setting-toggle"><input type="checkbox" checked={refineryOcrConfig.enabled} onChange={event => setRefineryOcrConfig(current => ({ ...current, enabled: event.target.checked }))}/> ACTIVAR CAPTURA OCR</label>
+        <div className="pathbar"><input aria-label="Ruta de Tesseract OCR" value={refineryOcrConfig.tesseractPath} onChange={event => setRefineryOcrConfig(current => ({ ...current, tesseractPath: event.target.value }))} placeholder="Ruta de tesseract.exe" spellCheck={false}/><button className="secondary-action" onClick={chooseTesseractPath}>Buscar OCR…</button></div>
+        <div className="refinery-ocr-options">
+          <label>MONITOR
+            <input type="number" min="0" max="8" value={refineryOcrConfig.displayIndex} onChange={event => setRefineryOcrConfig(current => ({ ...current, displayIndex: Math.max(0, Number(event.target.value) || 0) }))}/>
+          </label>
+          <label>INTERVALO DE CAPTURA
+            <select value={refineryOcrConfig.intervalMs} onChange={event => setRefineryOcrConfig(current => ({ ...current, intervalMs: Number(event.target.value) }))}>
+              <option value={1000}>1 segundo</option><option value={2500}>2,5 segundos</option><option value={5000}>5 segundos</option><option value={10000}>10 segundos</option><option value={15000}>15 segundos</option>
+            </select>
+          </label>
+        </div>
+        <div className="pathbar"><button className="secondary-action" onClick={testRefineryOcr}>PROBAR CAPTURA OCR</button><button onClick={saveRefineryOcrConfig}>GUARDAR CONFIGURACIÓN OCR</button></div>
+        <p className="telemetry-status" role="status">{refineryOcrStatus}</p>
+        {refineryOcrPreview && <pre className="refinery-ocr-preview">{refineryOcrPreview}</pre>}
+        {refineryActivity && <div className="refinery-ocr-summary"><strong>SESIÓN DETECTADA · {refineryActivity.queues.length} WORK ORDER</strong><span>{refineryActivity.queues.filter(queue => queue.status === "processing").length} en proceso · {refineryActivity.queues.filter(queue => queue.status === "finished").length} finalizadas</span>{refineryActivity.queues.slice(-3).map(queue => <small key={queue.id}>ORDEN {queue.workOrderNumber} · {queue.timerText} · {queue.materials.map(material => material.material).join(", ")}</small>)}</div>}
+      </div>
       <div className="settings-section">
         <h3>TELEMETRÍA DE STAR CITIZEN</h3>
         <p>Activa Game Telemetry en Opciones → Comms, FOIP, VR & Head Tracking y pega aquí la contraseña que muestra el juego. No actives Game Telemetry Actions.</p>

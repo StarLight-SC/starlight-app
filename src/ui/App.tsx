@@ -437,7 +437,6 @@ export function App() {
         <h3>LECTURA OCR DE REFINERÍA</h3>
         <p>Captura localmente el monitor seleccionado y reconoce las órdenes de trabajo mediante Windows OCR nativo. No requiere instalar programas adicionales. La pantalla SETUP no crea registros: solo se registra una cola cuando se detecta PROCESSING, una Work Order y un temporizador válido. Las capturas no se envían a Internet.</p>
         <label className="setting-toggle"><input type="checkbox" checked={refineryOcrConfig.enabled} onChange={event => setRefineryOcrConfig(current => ({ ...current, enabled: event.target.checked }))}/> ACTIVAR CAPTURA OCR</label>
-        <div className="pathbar"><input aria-label="Ruta de Tesseract OCR" value={refineryOcrConfig.tesseractPath} onChange={event => setRefineryOcrConfig(current => ({ ...current, tesseractPath: event.target.value }))} placeholder="Ruta de tesseract.exe" spellCheck={false}/><button className="secondary-action" onClick={chooseTesseractPath}>Buscar OCR…</button></div>
         <div className="refinery-ocr-options">
           <label>MONITOR
             <input type="number" min="0" max="8" value={refineryOcrConfig.displayIndex} onChange={event => setRefineryOcrConfig(current => ({ ...current, displayIndex: Math.max(0, Number(event.target.value) || 0) }))}/>

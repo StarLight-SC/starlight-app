@@ -476,7 +476,7 @@ export function App() {
   async function saveRefineryOcrConfig() {
     setError("");
     try {
-      const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs } });
+      const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs, executablePath: refineryOcrConfig.executablePath } });
       setRefineryOcrConfig(current => ({ ...saved, shortcut: current.shortcut }));
       setRefineryOcrStatus(saved.enabled ? "Configuración guardada; iniciando captura OCR…" : "OCR de refinería desactivado");
     } catch (reason) { setError(String(reason)); }

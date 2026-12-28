@@ -67,7 +67,7 @@ export type RefinerySaleMatch =
 export function parseRefineryTimer(value: string | null): number | null {
   if (!value) return null;
   const text = value.trim();
-  const match = /^(?:(\\d{1,3}):)?([0-5]?\\d):([0-5]\\d)$/.exec(text);
+  const match = /^(?:(\d{1,3}):)?([0-5]?\d):([0-5]\d)$/.exec(text);
   if (!match) return null;
   const hours = match[1] === undefined ? 0 : Number(match[1]);
   const minutes = Number(match[2]);
@@ -77,7 +77,7 @@ export function parseRefineryTimer(value: string | null): number | null {
 }
 
 function normalize(value: string): string {
-  return value.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").trim().toLocaleLowerCase().replace(/\\s+/g, " ");
+  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase().replace(/\s+/g, " ");
 }
 
 function makeId(prefix: string): string {

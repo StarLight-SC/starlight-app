@@ -67,7 +67,7 @@ export type RefinerySaleMatch =
 export function parseRefineryTimer(value: string | null): number | null {
   if (!value) return null;
   const text = value.trim();
-  const clock = /^(?:(\\d{1,3}):)?([0-5]?\\d):([0-5]\\d)$/.exec(text);
+  const clock = /^(?:(\d{1,3}):)?([0-5]?\d):([0-5]\d)$/.exec(text);
   if (clock) {
     const hours = clock[1] === undefined ? 0 : Number(clock[1]);
     const minutes = Number(clock[2]);
@@ -75,7 +75,7 @@ export function parseRefineryTimer(value: string | null): number | null {
     const total = hours * 3600 + minutes * 60 + seconds;
     return total > 0 ? total : null;
   }
-  const labeled = /^(?:(\\d{1,3})h\\s*)?(?:(\\d{1,2})m\\s*)?(?:(\\d{1,2})s)?$/i.exec(text);
+  const labeled = /^(?:(\d{1,3})h\\s*)?(?:(\d{1,2})m\\s*)?(?:(\d{1,2})s)?$/i.exec(text);
   if (!labeled || !labeled.slice(1).some((part) => part !== undefined)) return null;
   const total = Number(labeled[1] ?? 0) * 3600 + Number(labeled[2] ?? 0) * 60 + Number(labeled[3] ?? 0);
   return total > 0 ? total : null;

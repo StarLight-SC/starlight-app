@@ -455,23 +455,7 @@ export function App() {
     setRefineryOcrConfig(current => ({ ...current, shortcut }));
   }
 
-  async function setRefineryOcrEnabled(enabled: boolean) {
-    setError("");
-    const current = refineryOcrConfigRef.current;
-    const next = { ...current, enabled };
-    setRefineryOcrConfig(next);
-    setRefineryOcrStatus(enabled ? "Activando captura OCR automática…" : "Deteniendo captura OCR…");
-    try {
-      const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", {
-        config: { enabled: next.enabled, displayIndex: next.displayIndex, intervalMs: next.intervalMs, executablePath: next.executablePath }
-      });
-      setRefineryOcrConfig(value => ({ ...saved, shortcut: value.shortcut }));
-      setRefineryOcrStatus(saved.enabled ? "Captura OCR automática activa." : "Captura OCR detenida.");
-    } catch (reason) {
-      setRefineryOcrConfig(current);
-      setRefineryOcrStatus("No se pudo cambiar el estado OCR: " + String(reason));
-    }
-  }
+
 
   async function saveRefineryOcrConfig() {
     setError("");
@@ -523,7 +507,7 @@ export function App() {
           <button onClick={saveRefineryOcrConfig}>GUARDAR RUTA</button>
         </div>
         <p className="telemetry-status" role="status">{gameWindowStatus}</p>
-        <label className="setting-toggle"><input type="checkbox" checked={refineryOcrConfig.enabled} onChange={event => { void setRefineryOcrEnabled(event.target.checked); }}/> ACTIVAR CAPTURA OCR AUTOMÁTICA</label>
+        <p className="telemetry-status" role="status">{refineryOcrConfig.enabled ? "Captura OCR ACTIVADA · se detiene con el mismo atajo." : "Captura OCR DETENIDA · pulsa el atajo global para activarla."}</p>
         <label>ATAJO GLOBAL PARA ACTIVAR / DESACTIVAR
           <input type="text" readOnly value={refineryOcrConfig.shortcut.replaceAll("CommandOrControl", "Ctrl")} onKeyDown={captureOcrShortcut} placeholder="Pulsa la combinación deseada" />
           <small>Haz clic y pulsa una combinación con Ctrl, Alt o Mayús. Predeterminado: Ctrl + Mayús + F8.</small>

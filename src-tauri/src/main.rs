@@ -962,7 +962,12 @@ fn main() {
             if let Ok(config_dir) = app.path().app_config_dir() {
                 if let Ok(saved) = std::fs::read(config_dir.join("refinery-ocr.json")) {
                     if let Ok(parsed) = serde_json::from_slice::<RefineryOcrConfig>(&saved) {
-                        if let Ok(mut current) = ocr_config.lock() { *current = parsed; }
+                        if let Ok(mut current) = ocr_config.lock() {
+                            // OCR must always start disabled; only the global shortcut may enable live capture.
+                            let mut startup_config = parsed;
+                            startup_config.enabled = false;
+                            *current = startup_config;
+                        }
                     }
                 }
             }

@@ -48,8 +48,10 @@ export function App() {
   const [gameWindowStatus, setGameWindowStatus] = useState("Buscando StarCitizen.exe…");
   const [refineryClock, setRefineryClock] = useState(Date.now());
   const [refineryActivity, setRefineryActivity] = useState<RefineryActivity | null>(() => {
-    try { return JSON.parse(localStorage.getItem("starlight.refineryActivity") ?? "null") as RefineryActivity | null; }
-    catch { return null; }
+    try {
+      const saved = JSON.parse(localStorage.getItem("starlight.refineryActivity") ?? "null") as (RefineryActivity & { queues: Array<RefineryActivity["queues"][number] & { rawOcrText?: string }> }) | null;
+      return saved ? { ...saved, queues: saved.queues.map(({ rawOcrText: _raw, ...queue }) => queue) } : null;
+    } catch { return null; }
   });
   const refineryActivityRef = useRef(refineryActivity);
   refineryActivityRef.current = refineryActivity;

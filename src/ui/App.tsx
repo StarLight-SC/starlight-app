@@ -12,6 +12,7 @@ type LogLinePayload = { line: string; line_number: number };
 type VerifiedCommercePayload = { line: string; line_number: number; location: string | null };
 type MonitorStatus = { running: boolean; watching: boolean; path: string };
 type RefineryOcrConfig = { enabled: boolean; displayIndex: number; intervalMs: number; shortcut: string; executablePath: string };
+type RefineryOcrCapture = { text: string; imageDataUrl: string; framesCaptured: number; framesRecognized: number; width: number; height: number; capturedAt: string };
 type GameMetadata = { gameVersion?: string | null; game_version?: string | null; username?: string | null };
 type Section = "dashboard" | ActivityCategory | "ajustes";
 type TrackedCommerceEvent = CommerceEvent & { capturedAt?: number; verified?: boolean };
@@ -40,6 +41,7 @@ export function App() {
   refineryOcrConfigRef.current = refineryOcrConfig;
   const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
+  const [refineryOcrCapture, setRefineryOcrCapture] = useState<RefineryOcrCapture | null>(null);
   const [ocrFilePreview, setOcrFilePreview] = useState("");
   const [ocrFileName, setOcrFileName] = useState("");
   const [ocrFileStatus, setOcrFileStatus] = useState("Selecciona una captura guardada para probar el OCR sin abrir Star Citizen.");
@@ -155,6 +157,11 @@ export function App() {
         }));
         unlisten.push(await listen<string>("telemetry-status", ({ payload }) => { if (active) setTelemetryMessage(payload); }));
         unlisten.push(await listen<string>("refinery-ocr-status", ({ payload }) => { if (active) setRefineryOcrStatus(payload); }));
+        unlisten.push(await listen<RefineryOcrCapture>("refinery-ocr-capture", ({ payload }) => {
+          if (!active) return;
+          setRefineryOcrCapture(payload);
+          setRefineryOcrPreview(payload.text.slice(0, 4000));
+        }));
         unlisten.push(await listen<string>("refinery-ocr-text", ({ payload }) => {
           if (!active) return;
           const setup = parseRefinerySetupSnapshot(payload);
@@ -464,9 +471,10 @@ export function App() {
     setError("");
     setRefineryOcrStatus("Realizando captura de prueba…");
     try {
-      const text = await invoke<string>("test_refinery_ocr", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs, executablePath: refineryOcrConfig.executablePath } });
-      setRefineryOcrPreview(text.slice(0, 900));
-      setRefineryOcrStatus("Captura correcta. Texto reconocido localmente.");
+      const capture = await invoke<RefineryOcrCapture>("test_refinery_ocr", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs, executablePath: refineryOcrConfig.executablePath } });
+      setRefineryOcrCapture(capture);
+      setRefineryOcrPreview(capture.text.slice(0, 4000));
+      setRefineryOcrStatus(`Captura manual correcta · ${capture.framesRecognized}/${capture.framesCaptured} fotogramas · ${capture.width}×${capture.height}.`);
     } catch (reason) {
       setRefineryOcrStatus(String(reason));
       setRefineryOcrPreview("");
@@ -520,6 +528,27 @@ export function App() {
     setRefineryOcrConfig(current => ({ ...current, shortcut }));
   }
 
+
+
+  async function setRefineryOcrEnabled(enabled: boolean) {
+    setError("");
+    try {
+      const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", {
+        config: {
+          enabled,
+          displayIndex: refineryOcrConfig.displayIndex,
+          intervalMs: refineryOcrConfig.intervalMs,
+          executablePath: refineryOcrConfig.executablePath
+        }
+      });
+      setRefineryOcrConfig(current => ({ ...saved, shortcut: current.shortcut }));
+      setRefineryOcrStatus(enabled
+        ? "Captura automática iniciada. Se actualizará la imagen en cada ciclo."
+        : "Captura automática detenida.");
+    } catch (reason) {
+      setRefineryOcrStatus("No se pudo cambiar la captura automática: " + String(reason));
+    }
+  }
 
 
   async function saveRefineryOcrConfig() {

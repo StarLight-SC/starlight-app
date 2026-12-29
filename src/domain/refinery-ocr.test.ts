@@ -64,6 +64,28 @@ describe("refinery OCR text parser", () => {
     expect(result?.rawOcrText).toContain("ESPECIALIZACIONES DE MATERIALES");
   });
 
+  it("parses the confirmed processing panel with material names and four live columns", () => {
+    const capture = [
+      "HUR-L2 ESTACIÓN FAITHFUL DREAM CENTRO DE REFINAMIENTO",
+      "PROCESANDO",
+      "ORDEN DE 1",
+      "DETALLES 01",
+      "MATERIALES PRODUCIDOS (CSCU) CALIDAD PRODUC HACER HECHO",
+      "LARANITE [FBR] 510 22 23 0",
+      "TUNGSTENO [FBR] 363 190 189 2",
+      "TUNGSTENO [FBR] 530 46 47 0",
+      "PRODUCIR 3.16 CSCU",
+      "PROCESANDO 02",
+      "TIEMPO RESTANTE 17m 7s",
+    ].join("\\n");
+    const result = parseRefineryOcrText(capture);
+    expect(result).toMatchObject({ workOrderNumber: "1", processing: true, timerText: "17m 7s" });
+    expect(result?.materials).toHaveLength(2);
+    expect(result?.materials[0]).toMatchObject({ material: "LARANITE", quality: 510, yieldScu: 22, toDo: 23, done: 0 });
+    expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO", quality: null, yieldScu: 236, toDo: 236, done: 2 });
+    expect(result?.materials[1].qualityBreakdown?.map(row => row.quality)).toEqual([363, 530]);
+  });
+
   it("recognizes English processing orders and groups repeated material grades", () => {
     const result = parseRefineryOcrText(englishProcessing);
     expect(result).toMatchObject({ workOrderNumber: "1", processing: true, timerText: "53m 35s" });

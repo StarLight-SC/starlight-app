@@ -58,51 +58,70 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
     }
   };
 
-  const currentLayout = /MATERIALES\s+SELECCIONADOS|MATERIAL(?:ES)?\s+SELECCIONADOS/i.test(joined);
-  if (currentLayout) {
-    // Use OCR line boundaries to keep each material row attached to its own values.
-    // The specialization panel is outside this bounded section and is never parsed.
-    const start = lines.findIndex(line => /MATERIALES?\s+SELECCIONADOS/i.test(line));
-    const end = lines.findIndex((line, index) => index > start && /PRECIO\s+TOTAL/i.test(line));
+  const producedLayout = /MATERIALES\\s+PRODUCIDOS|MATERIALS\\s+YIELDED/i.test(joined);
+  const selectedLayout = /MATERIALES?\\s+SELECCIONADOS/i.test(joined);
+
+  if (producedLayout) {
+    // Confirmed Work Order view: MATERIAL, QUALITY, YIELD, TO DO, DONE.
+    // The material name is read from the same reconstructed visual row as its
+    // four numeric columns; repeated grades are grouped but retained in breakdown.
+    const start = lines.findIndex(line => /MATERIALES?\\s+PRODUCIDOS|MATERIALS\\s+YIELDED/i.test(line));
+    const end = lines.findIndex((line, index) => index > start &&
+      /^(?:PRODUCIR|TIEMPO\\s+RESTANTE|TIME\\s+REMAINING|SELECCIONE|SELECT|DETENER|STOP|RECOGER|COLLECT)/i.test(line));
+    const section = start >= 0 ? lines.slice(start + 1, end > start ? end : undefined) : [];
+    const rowPattern = /^(.+?)\\s+(\\d{1,4})\\s+(\\d+(?:[.,]\\d+)?)\\s+(\\d+(?:[.,]\\d+)?)\\s+(\\d+(?:[.,]\\d+)?)$/i;
+    for (const line of section) {
+      const match = line.match(rowPattern);
+      if (!match) continue;
+      const name = match[1].replace(/^(?:CALIDAD|QUALITY|PRODUCIR|YIELD|HACER|TO\\s*DO|HECHO|DONE)\\s+/i, "").trim();
+      if (/^(MATERIALES?|PRODUCIDOS?|CALIDAD|QUALITY|YIELD|HACER|HECHO)$/i.test(name)) continue;
+      addRow(name, match.slice(2).map(value => Number(value.replace(",", "."))));
+    }
+    // Flattened fallback: only recognize known ore labels and explicit inert rows.
+    if (grouped.size === 0) {
+      const rowPatternFlat = /((?:LARANITE|TUNGSTENO|TUNGSTEN|GOLD|ORO|SAVRILIUM|QUANTANIUM|QUANT|CORUNDUM|CORINDON|TARANITE|COBRE|COPPER|MATERIAL\\s+INERTE)(?:\\s*\\([^)]*\\))?\\s*\\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\\]|MATERIAL\\s+INERTE)\\s+(\\d{1,4})\\s+(\\d+(?:[.,]\\d+)?)\\s+(\\d+(?:[.,]\\d+)?)\\s+(\\d+(?:[.,]\\d+)?)/gi;
+      for (const match of joined.matchAll(rowPatternFlat)) {
+        addRow(match[1], match.slice(2).map(value => Number(value.replace(",", "."))));
+      }
+    }
+  } else if (selectedLayout) {
+    // Selection/setup table: MATERIAL, QUALITY, AMOUNT (cSCU), YIELD.
+    const start = lines.findIndex(line => /MATERIALES?\\s+SELECCIONADOS/i.test(line));
+    const end = lines.findIndex((line, index) => index > start && /PRECIO\\s+TOTAL/i.test(line));
     const sectionLines = start >= 0 ? lines.slice(start + 1, end > start ? end : undefined) : [];
-    const rowPattern = /^(.+?)\s+(\d{1,4})\s+(\d{1,4})\s+(\d{1,4})$/i;
+    const rowPattern = /^(.+?)\\s+(\\d{1,4})\\s+(\\d{1,4})\\s+(\\d{1,4})$/i;
     for (const line of sectionLines) {
       const match = line.match(rowPattern);
       if (!match) continue;
-      const name = match[1].replace(/^(?:CALIDAD|QUALITY|CANTIDAD|QUANT(?:ITY)?|PRODUC(?:IR)?|YIELD|REFINA)\s+/i, "").trim();
+      const name = match[1].replace(/^(?:CALIDAD|QUALITY|CANTIDAD|QUANT(?:ITY)?|PRODUC(?:IR)?|YIELD|REFINA)\\s+/i, "").trim();
       if (/^(MATERIALES?|SELECCIONADOS?|CALIDAD|CANTIDAD|PRODUC|REFINA|PRECIO|TOTAL)$/i.test(name)) continue;
       addRow(name, match.slice(2).map(Number));
     }
-    // Fallback only for clearly identified material rows when the OCR omitted
-    // the section heading; never parse unrelated numeric text across the screen.
     if (grouped.size === 0 && start < 0) {
       for (const line of lines) {
         const match = line.match(rowPattern);
         if (!match) continue;
         const name = match[1].trim();
-        if (/\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\]/i.test(name) || /^MATERIAL\s+INERTE$/i.test(name)) {
+        if (/\\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\\]/i.test(name) || /^MATERIAL\\s+INERTE$/i.test(name)) {
           addRow(name, match.slice(2).map(Number));
         }
       }
     }
     if (grouped.size === 0) {
-      // Compatibility fallback for OCR engines/tests that return one flattened line.
-      const materialSection = (joined.split(/\bMATERIALES?\s+SELECCIONADOS\b/i).slice(1).join(" ") || "")
-        .split(/\bPRECIO\s+TOTAL\b/i)[0] ?? "";
-      const flatRow = /((?:[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9 .()_-]{1,35}?(?:\s*\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\])?|MATERIAL\s+INERTE))\s+(\d{1,4})\s+(\d{1,4})\s+(\d{1,4})(?=\s|$)/gi;
-      for (const match of materialSection.matchAll(flatRow)) {
-        addRow(match[1].trim(), match.slice(2).map(Number));
-      }
+      const materialSection = (joined.split(/\\bMATERIALES?\\s+SELECCIONADOS\\b/i).slice(1).join(" ") || "")
+        .split(/\\bPRECIO\\s+TOTAL\\b/i)[0] ?? "";
+      const flatRow = /((?:[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9 .()_-]{1,35}?(?:\\s*\\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\\])?|MATERIAL\\s+INERTE))\\s+(\\d{1,4})\\s+(\\d{1,4})\\s+(\\d{1,4})(?=\\s|$)/gi;
+      for (const match of materialSection.matchAll(flatRow)) addRow(match[1].trim(), match.slice(2).map(Number));
     }
   } else {
-    const flatPattern = /([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9_-]{2,}\s*\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\])\s+(\d{1,4})\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)/gi;
+    const flatPattern = /([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9_-]{2,}\\s*\\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\\])\\s+(\\d{1,4})\\s+(\\d+(?:\\.\\d+)?)\\s+(\\d+(?:\\.\\d+)?)\\s+(\\d+(?:\\.\\d+)?)/gi;
     for (const match of joined.matchAll(flatPattern)) addRow(match[1], match.slice(2).map(Number));
     if (grouped.size === 0) {
-      const linePattern = /^(.+?)\s+(\d{1,4})\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)$/;
+      const linePattern = /^(.+?)\\s+(\\d{1,4})\\s+(\\d+(?:\\.\\d+)?)\\s+(\\d+(?:\\.\\d+)?)\\s+(\\d+(?:\\.\\d+)?)$/;
       for (const line of lines) {
         const match = line.match(linePattern);
         if (!match) continue;
-        const name = match[1].replace(/\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\]/gi, "").trim();
+        const name = match[1].replace(/\\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\\]/gi, "").trim();
         if (/^(MATERIALS|MATERIALES|QUALITY|CALIDAD|YIELD|RENDIMIENTO|TO DO|POR HACER|DONE|HECHO)/i.test(name)) continue;
         addRow(name, match.slice(2).map(Number));
       }

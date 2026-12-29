@@ -47,20 +47,67 @@ function parseSelectedMaterials(lines: string[]): RefineryMaterialLine[] {
 }
 
 function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
-  const header=lines.findIndex(line=>/MATERIALES?\s+PRODUCIDOS|PRODUCED\s+MATERIALS/i.test(line)); if(header<0)return [];
-  const end=lines.findIndex((line,index)=>index>header&&/CAPACIDAD\s+DE\s+REFINER[IÍ]A|REFINERY\s+CAPACITY|TIEMPO\s+RESTANTE|TIME\s+REMAINING/i.test(line));
-  const grouped=new Map<string,RefineryMaterialLine>();
-  for(const raw of lines.slice(header+1,end>header?end:undefined)){
-    if(/^(?:MATERIAL|MATERIALES|CALIDAD|QUALITY|PRODUCIR|HACER|HECHO|QUANT|CANTIDAD)\b/i.test(raw))continue;
-    const numeric=[...raw.matchAll(/\b(\d{1,4}|[oO][0-9]{2}|sao)\b/g)]; if(numeric.length<2)continue;
-    const material=canonicalMaterial(raw.slice(0,numeric[0].index)); if(!material||/INERTE|INERT/i.test(material))continue;
-    const token=numeric[0][1].toLowerCase(), quality=token==="sao"?530:Number(token.replace(/^o/,"0"));
-    if(!Number.isFinite(quality)||quality<1||quality>1000)continue;
-    const producedCscu=Number(numeric[1][1].toLowerCase()==="sao"?"530":numeric[1][1].replace(/^o/i,"0"));
-    const key=normalizeMaterial(material), grade={quality,quantityCscu:null,quantityScu:null,yieldScu:round2(producedCscu/100),toDo:null,done:null,yieldCscu:producedCscu};
-    const existing=grouped.get(key);
-    if(!existing)grouped.set(key,{material,quality,quantityCscu:null,quantityScu:null,yieldScu:grade.yieldScu,yieldCscu:producedCscu,toDo:null,done:null});
-    else {const grades=existing.qualityBreakdown??[{quality:existing.quality,quantityCscu:existing.quantityCscu,quantityScu:existing.quantityScu,yieldScu:existing.yieldScu,toDo:null,done:null,yieldCscu:existing.yieldCscu}];const prior=grades.find(item=>item.quality===quality);if(prior){prior.yieldCscu=producedCscu;prior.yieldScu=grade.yieldScu;}else grades.push(grade);existing.qualityBreakdown=grades;existing.quality=null;existing.yieldCscu=grades.reduce((sum,item)=>sum+(item.yieldCscu??0),0);existing.yieldScu=round2(existing.yieldCscu/100);}
+  const header = lines.findIndex(line => /MATERIALES?\\s+PRODUCIDOS|PRODUCED\\s+MATERIALS/i.test(line));
+  if (header < 0) return [];
+
+  const end = lines.findIndex((line, index) => index > header &&
+    /CAPACIDAD\\s+DE\\s+REFINER[IÍ]A|REFINERY\\s+CAPACITY|TIEMPO\\s+RESTANTE|TIME\\s+REMAINING|SELECCI[ÓO]N\\s+DE\\s+MATERIALES/i.test(line));
+  const grouped = new Map<string, RefineryMaterialLine>();
+  // OCR can concatenate text from the left-hand specialization panel with a
+  // result row from the central panel. Anchor the row at a recognized
+  // commodity label before reading its numeric columns; never parse the
+  // specialization prefix as part of the material or its quality.
+  const materialNames = [
+    "CORUNDUM", "QUANTANIUM", "LARANITE", "TARANITE", "TUNGSTENO",
+    "TUNGSTEN", "ALUMINIO", "ALUMINUM", "COBRE", "COPPER", "ORO", "GOLD",
+    "HEPHAESTANITE", "BEXALITE", "AGRICIUM", "BORASE", "GALLITE",
+    "HADANITE", "KOPION", "BERYL", "INERT MATERIAL", "MATERIAL INERTE"
+  ];
+  for (const raw of lines.slice(header + 1, end > header ? end : undefined)) {
+    if (/ESPECIALIZACIONES?\\s+DE\\s+MATERIALES|MATERIAL\\s+SPECIALIZATIONS?/i.test(raw)) continue;
+    // A specialization entry is a material followed by a percentage/ratio
+    // bonus, not a produced-material table row.
+    if (/[+-]\\s*\\d+(?:[.,]\\d+)?\\s*%|[+-]\\s*\\d+\\s*\\/\\s*\\d+/i.test(raw)) continue;
+
+    const upper = raw.toLocaleUpperCase();
+    const anchors = materialNames
+      .map(name => ({ name, index: upper.lastIndexOf(name) }))
+      .filter(item => item.index >= 0)
+      .sort((a, b) => b.index - a.index);
+    if (!anchors.length) continue;
+    const anchor = anchors[0];
+    const materialStart = anchor.index;
+    const materialAndColumns = raw.slice(materialStart);
+    const numeric = [...materialAndColumns.matchAll(/\\b(\\d{1,4}|[oO][0-9]{2}|sao)\\b/g)];
+    if (numeric.length < 2) continue;
+    const material = canonicalMaterial(materialAndColumns.slice(0, numeric[0].index));
+    if (!material || /INERTE|INERT/i.test(material)) continue;
+
+    const token = numeric[0][1].toLowerCase();
+    const quality = token === "sao" ? 530 : Number(token.replace(/^o/, "0"));
+    if (!Number.isFinite(quality) || quality < 1 || quality > 1000) continue;
+    const producedToken = numeric[1][1].toLowerCase();
+    const producedCscu = Number(producedToken === "sao" ? "530" : producedToken.replace(/^o/i, "0"));
+    if (!Number.isFinite(producedCscu)) continue;
+
+    const key = normalizeMaterial(material);
+    const grade = { quality, quantityCscu: null, quantityScu: null, yieldScu: round2(producedCscu / 100), toDo: null, done: null, yieldCscu: producedCscu };
+    const existing = grouped.get(key);
+    if (!existing) {
+      grouped.set(key, { material, quality, quantityCscu: null, quantityScu: null, yieldScu: grade.yieldScu, yieldCscu: producedCscu, toDo: null, done: null });
+    } else {
+      const grades = existing.qualityBreakdown ?? [{
+        quality: existing.quality, quantityCscu: existing.quantityCscu, quantityScu: existing.quantityScu,
+        yieldScu: existing.yieldScu, toDo: null, done: null, yieldCscu: existing.yieldCscu
+      }];
+      const prior = grades.find(item => item.quality === quality);
+      if (prior) { prior.yieldCscu = producedCscu; prior.yieldScu = grade.yieldScu; }
+      else grades.push(grade);
+      existing.qualityBreakdown = grades;
+      existing.quality = null;
+      existing.yieldCscu = grades.reduce((sum, item) => sum + (item.yieldCscu ?? 0), 0);
+      existing.yieldScu = round2(existing.yieldCscu / 100);
+    }
   }
   return [...grouped.values()];
 }

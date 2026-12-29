@@ -30,7 +30,7 @@ function parseSelectedMaterials(lines: string[]): RefineryMaterialLine[] {
     const quality = Number(match[2].replace(/^o/i,"0")), quantityCscu = Number(match[3]);
     const producedCscu = match[4] && !/^[-—]+$/.test(match[4]) ? Number(match[4]) : null;
     const key = normalizeMaterial(material);
-    const grade = { quality, quantityCscu, quantityScu: round2(quantityCscu/100), yieldScu: producedCscu == null ? null : round2(producedCscu/100), toDo:null, done:null, yieldCscu:producedCscu };
+    const grade = { quality, quantityCscu, quantityScu: round2(quantityCscu/10), yieldScu: producedCscu == null ? null : round2(producedCscu/100), toDo:null, done:null, yieldCscu:producedCscu };
     const existing = grouped.get(key);
     if (!existing) grouped.set(key,{material,quality,quantityCscu,quantityScu:grade.quantityScu,yieldScu:grade.yieldScu,yieldCscu:producedCscu,toDo:null,done:null});
     else {
@@ -38,7 +38,7 @@ function parseSelectedMaterials(lines: string[]): RefineryMaterialLine[] {
       const prior=grades.find(item=>item.quality===quality);
       if(prior){prior.quantityCscu=quantityCscu;prior.quantityScu=grade.quantityScu;if(producedCscu!=null){prior.yieldCscu=producedCscu;prior.yieldScu=grade.yieldScu;}} else grades.push(grade);
       existing.qualityBreakdown=grades; existing.quality=null;
-      existing.quantityCscu=grades.reduce((sum,item)=>sum+(item.quantityCscu??0),0); existing.quantityScu=round2(existing.quantityCscu/100);
+      existing.quantityCscu=grades.reduce((sum,item)=>sum+(item.quantityCscu??0),0); existing.quantityScu=round2(existing.quantityCscu/10);
       existing.yieldCscu=grades.every(item=>item.yieldCscu==null)?null:grades.reduce((sum,item)=>sum+(item.yieldCscu??0),0);
       existing.yieldScu=existing.yieldCscu==null?null:round2(existing.yieldCscu/100);
     }

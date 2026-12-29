@@ -47,11 +47,11 @@ function parseSelectedMaterials(lines: string[]): RefineryMaterialLine[] {
 }
 
 function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
-  const header = lines.findIndex(line => /MATERIALES?\\s+PRODUCIDOS|PRODUCED\\s+MATERIALS/i.test(line));
+  const header = lines.findIndex(line => /MATERIALES?\s+PRODUCIDOS|PRODUCED\s+MATERIALS/i.test(line));
   if (header < 0) return [];
 
   const end = lines.findIndex((line, index) => index > header &&
-    /CAPACIDAD\\s+DE\\s+REFINER[IÍ]A|REFINERY\\s+CAPACITY|TIEMPO\\s+RESTANTE|TIME\\s+REMAINING|SELECCI[ÓO]N\\s+DE\\s+MATERIALES/i.test(line));
+    /CAPACIDAD\s+DE\s+REFINER[IÍ]A|REFINERY\s+CAPACITY|TIEMPO\s+RESTANTE|TIME\s+REMAINING|SELECCI[ÓO]N\s+DE\s+MATERIALES/i.test(line));
   const grouped = new Map<string, RefineryMaterialLine>();
   // OCR can concatenate text from the left-hand specialization panel with a
   // result row from the central panel. Anchor the row at a recognized
@@ -64,7 +64,7 @@ function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
     "HADANITE", "KOPION", "BERYL", "INERT MATERIAL", "MATERIAL INERTE"
   ];
   for (const raw of lines.slice(header + 1, end > header ? end : undefined)) {
-    if (/ESPECIALIZACIONES?\\s+DE\\s+MATERIALES|MATERIAL\\s+SPECIALIZATIONS?/i.test(raw)) continue;
+    if (/ESPECIALIZACIONES?\s+DE\s+MATERIALES|MATERIAL\s+SPECIALIZATIONS?/i.test(raw)) continue;
     const upper = raw.toLocaleUpperCase();
     const anchors = materialNames
       .map(name => ({ name, index: upper.lastIndexOf(name) }))
@@ -77,8 +77,8 @@ function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
     // A specialization entry has its bonus after the material name. If the
     // bonus is before the anchored commodity, it belongs to another panel's
     // text merged into this OCR row and is deliberately ignored.
-    if (/[+-]\\s*\\d+(?:[.,]\\d+)?\\s*%|[+-]\\s*\\d+\\s*\\/\\s*\\d+/i.test(materialAndColumns)) continue;
-    const numeric = [...materialAndColumns.matchAll(/\\b(\\d{1,4}|[oO][0-9]{2}|sao)\\b/g)];
+    if (/[+-]\s*\d+(?:[.,]\d+)?\s*%|[+-]\s*\d+\s*\/\s*\d+/i.test(materialAndColumns)) continue;
+    const numeric = [...materialAndColumns.matchAll(/\b(\d{1,4}|[oO][0-9]{2}|sao)\b/g)];
     if (numeric.length < 2) continue;
     const material = canonicalMaterial(materialAndColumns.slice(0, numeric[0].index));
     if (!material || /INERTE|INERT/i.test(material)) continue;

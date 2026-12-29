@@ -50,7 +50,14 @@ export function App() {
   const [refineryActivity, setRefineryActivity] = useState<RefineryActivity | null>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("starlight.refineryActivity") ?? "null") as (RefineryActivity & { queues: Array<RefineryActivity["queues"][number] & { rawOcrText?: string }> }) | null;
-      return saved ? { ...saved, queues: saved.queues.map(({ rawOcrText: _raw, ...queue }) => queue) } : null;
+      return saved ? {
+        ...saved,
+        queues: saved.queues.map(queue => {
+          const legacyQueue = queue as typeof queue & { rawOcrText?: string };
+          const { rawOcrText: _raw, ...cleanQueue } = legacyQueue;
+          return cleanQueue;
+        })
+      } : null;
     } catch { return null; }
   });
   const refineryActivityRef = useRef(refineryActivity);
@@ -262,6 +269,7 @@ export function App() {
           setRefineryOcrPreview("");
         }));
 
+        const status = await invoke<MonitorStatus>("get_monitor_status");
         if (!active) return;
         setLogPath(status.path);
         setWatching(status.watching);

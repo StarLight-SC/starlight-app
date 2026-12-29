@@ -204,10 +204,10 @@ export function App() {
               observation.selectedShip = stagedSetup.selectedShip ?? observation.selectedShip;
               observation.totalCostUec = stagedSetup.totalCostUec ?? observation.totalCostUec;
               observation.materials = observation.materials.map(live => {
-                const configured = stagedSetup!.materials.find(item =>
-                  item.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase()
-                    === live.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase()
-                );
+                const configured = stagedSetup!.materials.find(item => {
+                  const left=item.qualityBreakdown??[{quality:item.quality}];const right=live.qualityBreakdown??[{quality:live.quality}];
+                  return right.some(grade=>grade.quality!=null&&left.some(source=>source.quality===grade.quality));
+                });
                 if (!configured) return live;
 
                 const configuredGrades = configured.qualityBreakdown ?? [{
@@ -754,11 +754,10 @@ export function App() {
             <div className="refinery-queue-heading"><strong>ORDEN {queue.workOrderNumber} · {refineryActivity?.code ?? refineryActivity?.id}</strong><span className={queue.status === "finished" ? "queue-state is-finished" : expired || queue.status === "awaiting_collection" ? "queue-state is-expired" : "queue-state is-processing"}>{queue.status === "finished" ? "RECOGIDA CONFIRMADA" : expired || queue.status === "awaiting_collection" ? "TIEMPO AGOTADO · PENDIENTE DE RECOGIDA" : "PROCESANDO"}</span></div>
             <div className="refinery-countdown-row"><strong>{queue.status === "finished" ? "COMPLETADA" : expired || queue.status === "awaiting_collection" ? "00:00" : formatRefineryCountdown(remaining)}</strong><span>{queue.status === "finished" ? "Orden recogida" : expired || queue.status === "awaiting_collection" ? "Esperando recogida en el juego" : "TIEMPO RESTANTE"}</span></div>
             <div className="refinery-queue-meta"><span>{queue.method || "Método no reconocido"}</span><span>{queue.location || "Ubicación no reconocida"}</span><span>{queue.selectedShip || "Nave no reconocida"}</span><span>Inicio: {formatTimestamp(queue.startedAt)}</span>{queue.totalCostUec != null && <span>PRECIO TOTAL: {formatUec(queue.totalCostUec)} UEC</span>}</div>
-            <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>CANTIDAD (SCU)</span></div>
-              {queue.materials.map((material,index) => {
-                const breakdown = material.qualityBreakdown ?? [{quality:material.quality,quantityCscu:material.quantityCscu}];
-                const quantityCscu = material.quantityCscu;
-                return <div className="refinery-material-row" key={material.material + index}><strong>{material.material}</strong><span>{breakdown.map(row => row.quality ?? "—").join(" / ")}</span><span>{quantityCscu == null ? "—" : Math.round(quantityCscu / 100)}</span></div>;
+            <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>CANTIDAD</span><span>PRODUCIR</span></div>
+              {queue.materials.flatMap((material,index) => {
+                const breakdown = material.qualityBreakdown ?? [{quality:material.quality,quantityCscu:material.quantityCscu,yieldCscu:material.yieldCscu}];
+                return breakdown.map((grade,gradeIndex) => <div className="refinery-material-row" key={material.material+index+"-"+gradeIndex}><strong>{material.material}</strong><span>{grade.quality??"—"}</span><span>{grade.quantityCscu==null?"—":grade.quantityCscu}</span><span>{grade.yieldCscu==null?"—":grade.yieldCscu}</span></div>);
               })}
             </div>
           </article>;

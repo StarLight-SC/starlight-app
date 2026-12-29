@@ -87,11 +87,18 @@ struct RefineryOcrState {
 }
 
 #[cfg(target_os = "windows")]
-struct OcrWindowCapture { output: Arc<Mutex<Option<(u32, u32, Vec<u8>)>>> }
+#[derive(Default)]
+struct OcrCaptureBuffer {
+    frames: Vec<(u32, u32, Vec<u8>)>,
+    last_frame_at: Option<Instant>,
+}
+
+#[cfg(target_os = "windows")]
+struct OcrWindowCapture { output: Arc<Mutex<OcrCaptureBuffer>> }
 
 #[cfg(target_os = "windows")]
 impl windows_capture::capture::GraphicsCaptureApiHandler for OcrWindowCapture {
-    type Flags = Arc<Mutex<Option<(u32, u32, Vec<u8>)>>>;
+    type Flags = Arc<Mutex<OcrCaptureBuffer>>;
     type Error = Box<dyn std::error::Error + Send + Sync>;
 
     fn new(ctx: windows_capture::capture::Context<Self::Flags>) -> Result<Self, Self::Error> {
@@ -99,11 +106,18 @@ impl windows_capture::capture::GraphicsCaptureApiHandler for OcrWindowCapture {
     }
 
     fn on_frame_arrived(&mut self, frame: &mut windows_capture::frame::Frame, _control: windows_capture::graphics_capture_api::InternalCaptureControl) -> Result<(), Self::Error> {
+        let mut output = self.output.lock().map_err(|_| "No se pudo guardar el fotograma OCR")?;
+        if output.frames.len() >= 5
+            || output.last_frame_at.map(|last| last.elapsed() < Duration::from_millis(250)).unwrap_or(false)
+        {
+            return Ok(());
+        }
         let width = frame.width();
         let height = frame.height();
         let mut buffer = frame.buffer()?;
         let pixels = buffer.as_nopadding_buffer()?.to_vec();
-        *self.output.lock().map_err(|_| "No se pudo guardar el fotograma OCR")? = Some((width, height, pixels));
+        output.frames.push((width, height, pixels));
+        output.last_frame_at = Some(Instant::now());
         Ok(())
     }
 }
@@ -155,10 +169,10 @@ fn refinery_ocr_quality(text: &str) -> usize {
 }
 
 #[cfg(target_os = "windows")]
-fn recognize_refinery_image(
+fn recognize_refinery_image_rows(
     image: &image::DynamicImage,
     engine: &windows::Media::Ocr::OcrEngine,
-) -> Result<String, String> {
+) -> Result<Vec<(f32, String)>, String> {
     use windows::{Graphics::Imaging::BitmapDecoder, Storage::Streams::{DataWriter, InMemoryRandomAccessStream}};
     let mut png = std::io::Cursor::new(Vec::new());
     image.write_to(&mut png, image::ImageFormat::Png).map_err(|e| e.to_string())?;
@@ -221,57 +235,159 @@ fn recognize_refinery_image(
     }
     rows.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
     let mut lines = Vec::with_capacity(rows.len());
-    for (_, _, _, mut row_words) in rows {
+    for (top, bottom, _, mut row_words) in rows {
         row_words.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         let row = row_words.into_iter().map(|(_, text)| text).collect::<Vec<_>>().join(" ");
-        if !row.trim().is_empty() { lines.push(row); }
+        if !row.trim().is_empty() { lines.push((((top + bottom) / 2.0 / image.height() as f32) * 1000.0, row)); }
     }
-    Ok(lines.join("\n"))
+    Ok(lines)
+}
+
+#[cfg(target_os = "windows")]
+fn recognize_refinery_image(
+    image: &image::DynamicImage,
+    engine: &windows::Media::Ocr::OcrEngine,
+) -> Result<String, String> {
+    Ok(recognize_refinery_image_rows(image, engine)?
+        .into_iter().map(|(_, text)| text).collect::<Vec<_>>().join("\n"))
+}
+
+fn refinery_ocr_normalize(value: &str) -> String {
+    value.chars().filter(|character| character.is_alphanumeric()).flat_map(char::to_uppercase).collect()
+}
+
+fn refinery_ocr_edit_distance(left: &str, right: &str) -> usize {
+    let left: Vec<char> = left.chars().collect();
+    let right: Vec<char> = right.chars().collect();
+    let mut previous: Vec<usize> = (0..=right.len()).collect();
+    for (row, left_char) in left.iter().enumerate() {
+        let mut current = vec![row + 1; right.len() + 1];
+        for (column, right_char) in right.iter().enumerate() {
+            current[column + 1] = (previous[column + 1] + 1)
+                .min(current[column] + 1)
+                .min(previous[column] + if left_char != right_char { 1 } else { 0 });
+        }
+        previous = current;
+    }
+    previous[right.len()]
+}
+
+/// Combines a multi-frame burst. Y-position identifies the same visual row;
+/// fuzzy text grouping votes away OCR substitutions and keeps the richest tie.
+fn merge_refinery_ocr_frames(frames: &[Vec<(f32, String)>]) -> String {
+    struct RowGroup {
+        y_sum: f32,
+        y_count: usize,
+        variants: Vec<(String, usize)>,
+        seen_frames: std::collections::HashSet<usize>,
+    }
+    let mut groups: Vec<RowGroup> = Vec::new();
+    for (frame_index, frame) in frames.iter().enumerate() {
+        for (y, text) in frame {
+            let group_index = groups.iter().enumerate()
+                .filter(|(_, group)| !group.seen_frames.contains(&frame_index))
+                .map(|(index, group)| (index, (group.y_sum / group.y_count as f32 - *y).abs()))
+                .filter(|(_, distance)| *distance <= 30.0)
+                .min_by(|left, right| left.1.partial_cmp(&right.1).unwrap_or(std::cmp::Ordering::Equal))
+                .map(|(index, _)| index);
+            let index = group_index.unwrap_or_else(|| {
+                groups.push(RowGroup { y_sum: 0.0, y_count: 0, variants: Vec::new(), seen_frames: std::collections::HashSet::new() });
+                groups.len() - 1
+            });
+            let group = &mut groups[index];
+            group.y_sum += *y;
+            group.y_count += 1;
+            group.seen_frames.insert(frame_index);
+            let normalized = refinery_ocr_normalize(text);
+            let variant_index = group.variants.iter().position(|(existing, _)| {
+                let candidate = refinery_ocr_normalize(existing);
+                let longest = candidate.len().max(normalized.len());
+                longest > 0 && refinery_ocr_edit_distance(&candidate, &normalized) as f32 / longest as f32 <= 0.35
+            });
+            if let Some(variant_index) = variant_index {
+                let (representative, count) = &mut group.variants[variant_index];
+                *count += 1;
+                if text.chars().count() > representative.chars().count() {
+                    *representative = text.clone();
+                }
+            } else {
+                group.variants.push((text.clone(), 1));
+            }
+        }
+    }
+    groups.sort_by(|left, right| {
+        (left.y_sum / left.y_count as f32).partial_cmp(&(right.y_sum / right.y_count as f32)).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    groups.into_iter().filter_map(|group| {
+        group.variants.into_iter().max_by(|left, right| {
+            left.1.cmp(&right.1)
+                .then_with(|| left.0.len().cmp(&right.0.len()))
+        }).map(|(text, _)| text)
+    }).collect::<Vec<_>>().join("\n")
 }
 
 #[cfg(target_os = "windows")]
 fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
-    use windows::{Graphics::Imaging::BitmapDecoder, Media::Ocr::OcrEngine, Storage::Streams::{DataWriter, InMemoryRandomAccessStream}};
+    use windows::Media::Ocr::OcrEngine;
     use windows_capture::settings::{ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings, MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings};
 
     let window = find_star_citizen_window()?;
-    let output = Arc::new(Mutex::new(None));
+    let output = Arc::new(Mutex::new(OcrCaptureBuffer::default()));
     let settings = Settings::new(window, CursorCaptureSettings::WithoutCursor, DrawBorderSettings::WithoutBorder, SecondaryWindowSettings::Exclude, MinimumUpdateIntervalSettings::Default, DirtyRegionSettings::Default, ColorFormat::Rgba8, Arc::clone(&output));
     use windows_capture::capture::GraphicsCaptureApiHandler;
     let control = OcrWindowCapture::start_free_threaded(settings).map_err(|e| format!("No se pudo iniciar la captura de Star Citizen: {e}"))?;
     let deadline = Instant::now() + Duration::from_secs(3);
-    let frame = loop {
-        if let Some(frame) = output.lock().map_err(|_| "No se pudo leer el fotograma OCR")?.take() { break frame; }
-        if Instant::now() >= deadline {
-            let _ = control.stop();
-            return Err("Star Citizen no entregó un fotograma capturable. Comprueba que la ventana esté visible.".into());
+    let captured_frames = loop {
+        let mut state = output.lock().map_err(|_| "No se pudo leer los fotogramas OCR")?;
+        if state.frames.len() >= 5 || Instant::now() >= deadline {
+            let frames = std::mem::take(&mut state.frames);
+            drop(state);
+            if frames.is_empty() {
+                let _ = control.stop();
+                return Err("Star Citizen no entregó ningún fotograma OCR. Comprueba que la ventana esté visible.".into());
+            }
+            break frames;
         }
-        thread::sleep(Duration::from_millis(30));
+        drop(state);
+        thread::sleep(Duration::from_millis(20));
     };
     let _ = control.stop();
-    let (width, height, pixels) = frame;
-    let rgba = image::RgbaImage::from_raw(width, height, pixels).ok_or_else(|| "El fotograma capturado tiene dimensiones no válidas.".to_string())?;
-    let original = image::DynamicImage::ImageRgba8(rgba.clone());
-    // Windows OCR suele perder cifras y nombres cuando la interfaz se captura a escala nativa.
-    // Ejecutamos una segunda pasada ampliada y con contraste, sin alterar ni descartar la captura original.
-    let max_dimension = width.max(height).saturating_mul(2);
-    let scale = if max_dimension <= 9000 { 2 } else { 1 };
-    let enhanced = if scale == 2 {
-        original.resize(width.saturating_mul(2), height.saturating_mul(2), image::imageops::FilterType::Lanczos3)
-            .grayscale()
-            .adjust_contrast(28.0)
-    } else {
-        original.clone().grayscale().adjust_contrast(28.0)
-    };
+
     let engine = OcrEngine::TryCreateFromUserProfileLanguages()
         .map_err(|e| format!("No se pudo iniciar Windows OCR: {e}"))?;
-    let original_text = recognize_refinery_image(&original, &engine)?;
-    let enhanced_text = recognize_refinery_image(&enhanced, &engine)?;
-    let original_score = refinery_ocr_quality(&original_text);
-    let enhanced_score = refinery_ocr_quality(&enhanced_text);
-    Ok(if enhanced_score > original_score { enhanced_text } else { original_text })
+    let mut recognized_frames: Vec<Vec<(f32, String)>> = Vec::new();
+    for (width, height, pixels) in captured_frames {
+        let Some(rgba) = image::RgbaImage::from_raw(width, height, pixels) else { continue; };
+        let original = image::DynamicImage::ImageRgba8(rgba);
+        let scale = if width.max(height).saturating_mul(2) <= 9000 { 2 } else { 1 };
+        let enhanced = if scale == 2 {
+            original.resize(width.saturating_mul(2), height.saturating_mul(2), image::imageops::FilterType::Lanczos3)
+                .grayscale().adjust_contrast(28.0)
+        } else {
+            original.clone().grayscale().adjust_contrast(28.0)
+        };
+        let original_rows = recognize_refinery_image_rows(&original, &engine);
+        let enhanced_rows = recognize_refinery_image_rows(&enhanced, &engine);
+        let selected = match (original_rows, enhanced_rows) {
+            (Ok(original_rows), Ok(enhanced_rows)) => {
+                let original_text = original_rows.iter().map(|(_, line)| line.as_str()).collect::<Vec<_>>().join("\n");
+                let enhanced_text = enhanced_rows.iter().map(|(_, line)| line.as_str()).collect::<Vec<_>>().join("\n");
+                if refinery_ocr_quality(&enhanced_text) > refinery_ocr_quality(&original_text) { enhanced_rows } else { original_rows }
+            }
+            (Ok(rows), Err(_)) | (Err(_), Ok(rows)) => rows,
+            (Err(_), Err(_)) => continue,
+        };
+        if !selected.is_empty() { recognized_frames.push(selected); }
+    }
+    if recognized_frames.is_empty() {
+        return Err("Windows OCR no pudo reconocer ninguno de los fotogramas capturados.".into());
+    }
+    let merged = merge_refinery_ocr_frames(&recognized_frames);
+    if merged.trim().is_empty() {
+        return Err("Windows OCR no encontró texto legible en los fotogramas capturados.".into());
+    }
+    Ok(merged)
 }
-
 #[cfg(not(target_os = "windows"))]
 fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
     Err("La lectura OCR nativa está disponible únicamente en Windows.".into())
@@ -1200,5 +1316,36 @@ mod tests {
         assert!(balance_confirms_trade(Some(77_919), Some(105_135), Some(27_216), "sell"));
         assert!(!balance_confirms_trade(Some(100_000), Some(100_000), Some(22_081), "buy"));
         assert!(!balance_confirms_trade(Some(100_000), Some(90_000), Some(22_081), "buy"));
+    }
+
+    #[test]
+    fn starvein_frame_voting_prefers_repeated_ocr_reading() {
+        let frames = vec![
+            vec![(100.0, "Quantanium 575 SCU".to_string())],
+            vec![(102.0, "Quantanium S75 SCU".to_string())],
+            vec![(99.0, "Quantanium 575 SCU".to_string())],
+            vec![(101.0, "Quantanium 575 SCU".to_string())],
+            vec![(100.0, "Quantanium 575 SCU".to_string())],
+        ];
+        assert_eq!(merge_refinery_ocr_frames(&frames), "Quantanium 575 SCU");
+    }
+
+    #[test]
+    fn starvein_frame_voting_keeps_rows_with_partial_frame_failures() {
+        let frames = vec![
+            vec![(100.0, "Quantanium 575 SCU".to_string()), (150.0, "Laranite 200 SCU".to_string())],
+            vec![(101.0, "Quantanium 575 SCU".to_string())],
+            vec![(99.0, "Quantanium 575 SCU".to_string()), (151.0, "Laranite 200 SCU".to_string())],
+        ];
+        assert_eq!(merge_refinery_ocr_frames(&frames), "Quantanium 575 SCU\nLaranite 200 SCU");
+    }
+
+    #[test]
+    fn starvein_frame_voting_does_not_merge_adjacent_table_rows() {
+        let frames = vec![
+            vec![(100.0, "Quantanium 575 SCU".to_string()), (145.0, "Laranite 200 SCU".to_string())],
+            vec![(101.0, "Quantanium 575 SCU".to_string()), (146.0, "Laranite 200 SCU".to_string())],
+        ];
+        assert_eq!(merge_refinery_ocr_frames(&frames), "Quantanium 575 SCU\nLaranite 200 SCU");
     }
 }

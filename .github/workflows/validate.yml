@@ -41,3 +41,6 @@ jobs:
       - name: Check Tauri backend
         run: cargo check --manifest-path src-tauri/Cargo.toml
 
+      - name: Run Rust backend tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+

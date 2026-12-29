@@ -164,41 +164,99 @@ export function App() {
         }));
         unlisten.push(await listen<string>("refinery-ocr-text", ({ payload }) => {
           if (!active) return;
+
+          // El texto OCR solo se usa durante este callback. Nunca se incorpora
+          // al registro persistente de la actividad.
           const setup = parseRefinerySetupSnapshot(payload);
           if (setup) {
             localStorage.setItem("starlight.refinerySetupSnapshot", JSON.stringify(setup));
             return;
           }
+
           const observation = parseRefineryOcrText(payload);
-          if (observation) {
-            try {
-              const saved = JSON.parse(localStorage.getItem("starlight.refinerySetupSnapshot") ?? "null") as ReturnType<typeof parseRefinerySetupSnapshot>;
-              if (saved && (!saved.location || !observation.location || saved.location.toLocaleLowerCase() === observation.location.toLocaleLowerCase())) {
-                observation.method = saved.method;
-                observation.selectedShip = saved.selectedShip;
-                observation.totalCostUec = saved.totalCostUec;
-                observation.materials = observation.materials.map(live => {
-                  const configured = saved.materials.find(item => item.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase() === live.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase());
-                  if (!configured) return live;
-                  const configuredGrades = configured.qualityBreakdown ?? [{ quality: configured.quality, quantityCscu: configured.quantityCscu, quantityScu: configured.quantityScu, yieldScu: configured.yieldScu, toDo: null, done: null, yieldCscu: configured.yieldCscu }];
-                  const liveGrades = live.qualityBreakdown ?? [{ quality: live.quality, quantityCscu: live.quantityCscu, quantityScu: live.quantityScu, yieldScu: live.yieldScu, toDo: live.toDo, done: live.done, yieldCscu: live.yieldCscu, toDoCscu: live.toDoCscu, doneCscu: live.doneCscu }];
-                  const merged = liveGrades.map(grade => {
-                    const source = configuredGrades.find(item => item.quality === grade.quality);
-                    return source ? { ...grade, quantityCscu: source.quantityCscu, quantityScu: source.quantityScu, yieldScu: source.yieldScu, yieldCscu: source.yieldCscu } : grade;
-                  });
-                  const totalQuantityCscu = merged.reduce((sum, item) => sum + (item.quantityCscu ?? 0), 0);
-                  return { ...live, quantityCscu: totalQuantityCscu || null, quantityScu: totalQuantityCscu ? Math.round(totalQuantityCscu / 10 * 100) / 100 : null,
-                    yieldCscu: merged.reduce((sum, item) => sum + (item.yieldCscu ?? 0), 0),
-                    yieldScu: Math.round(merged.reduce((sum, item) => sum + (item.yieldScu ?? 0), 0) * 100) / 100,
-                    qualityBreakdown: merged };
-                });
-                localStorage.removeItem("starlight.refinerySetupSnapshot");
-              }
-            } catch { /* Ignore an invalid staged setup snapshot; live OCR remains usable. */ }
-            setRefineryActivity(current => applyRefinerySnapshot(current, [observation]));
+          if (!observation) return;
+
+          let stagedSetup: ReturnType<typeof parseRefinerySetupSnapshot> = null;
+          try {
+            stagedSetup = JSON.parse(localStorage.getItem("starlight.refinerySetupSnapshot") ?? "null") as ReturnType<typeof parseRefinerySetupSnapshot>;
+          } catch {
+            // Un snapshot dañado no debe impedir registrar una orden legible.
           }
+
+          let usedSetup = false;
+          if (stagedSetup) {
+            const sameLocation = !stagedSetup.location || !observation.location
+              || stagedSetup.location.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase()
+                === observation.location.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase();
+            if (sameLocation) {
+              observation.method = stagedSetup.method ?? observation.method;
+              observation.selectedShip = stagedSetup.selectedShip ?? observation.selectedShip;
+              observation.totalCostUec = stagedSetup.totalCostUec ?? observation.totalCostUec;
+              observation.materials = observation.materials.map(live => {
+                const configured = stagedSetup!.materials.find(item =>
+                  item.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase()
+                    === live.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase()
+                );
+                if (!configured) return live;
+
+                const configuredGrades = configured.qualityBreakdown ?? [{
+                  quality: configured.quality,
+                  quantityCscu: configured.quantityCscu,
+                  quantityScu: configured.quantityScu,
+                  yieldScu: configured.yieldScu,
+                  toDo: null,
+                  done: null,
+                  yieldCscu: configured.yieldCscu
+                }];
+                const liveGrades = live.qualityBreakdown ?? [{
+                  quality: live.quality,
+                  quantityCscu: live.quantityCscu,
+                  quantityScu: live.quantityScu,
+                  yieldScu: live.yieldScu,
+                  toDo: live.toDo,
+                  done: live.done,
+                  yieldCscu: live.yieldCscu,
+                  toDoCscu: live.toDoCscu,
+                  doneCscu: live.doneCscu
+                }];
+                const mergedGrades = liveGrades.map(grade => {
+                  const source = configuredGrades.find(item => item.quality === grade.quality);
+                  return source ? {
+                    ...grade,
+                    quantityCscu: source.quantityCscu ?? null,
+                    quantityScu: source.quantityScu ?? null
+                  } : grade;
+                });
+                const totalQuantityCscu = mergedGrades.reduce((sum, item) => sum + (item.quantityCscu ?? 0), 0);
+                return {
+                  ...live,
+                  quantityCscu: totalQuantityCscu || null,
+                  quantityScu: totalQuantityCscu ? Math.round(totalQuantityCscu / 10 * 100) / 100 : null,
+                  qualityBreakdown: mergedGrades
+                };
+              });
+              usedSetup = true;
+            }
+          }
+
+          // Solo confirmamos el consumo del snapshot cuando applyRefinerySnapshot
+          // devuelve una actividad que contiene la orden detectada.
+          const structuredObservation = { ...observation };
+          const nextActivity = applyRefinerySnapshot(refineryActivity, [structuredObservation]);
+          const orderCreated = nextActivity?.queues.some(queue =>
+            queue.workOrderNumber === observation.workOrderNumber
+          ) === true;
+          if (!nextActivity || !orderCreated) return;
+
+          setRefineryActivity(nextActivity);
+          if (usedSetup) localStorage.removeItem("starlight.refinerySetupSnapshot");
+
+          // Una vez volcados los campos estructurados, descartamos la captura
+          // y la transcripción temporal. La actividad ya queda persistida aparte.
+          setRefineryOcrCapture(null);
+          setRefineryOcrPreview("");
         }));
-        const status = await invoke<MonitorStatus>("get_monitor_status");
+
         if (!active) return;
         setLogPath(status.path);
         setWatching(status.watching);

@@ -84,4 +84,35 @@ describe("refinery OCR parser", () => {
     const activity = applyRefinerySnapshot(null, [observation!]);
     expect(activity?.queues[0].selectedShip).toBe("MISC Prospector");
   });
+
+  it("parses the real Spanish processing-screen OCR without an explicit order number", () => {
+    const capture = [
+      "// SISTEMA DE REFINERIA C47.02",
+      "HUR-L2 ESTACIÓN FAITHFUL DREAM CENTRO DE REFINAMIENTO // MODULO-FD67",
+      "ABSOLUTELYGAMETASTIC USUARIO 3.637.057 // FONDOS UEC",
+      "ESTACIÓN PERFIL ESPECIALIZACIONES DE MATERIALES PROCESANDO",
+      "ORDEN DE",
+      "MATERIAL PRODUCIR",
+      "DETALLES 01",
+      "MATERIALES PRODUCIDOS (CSCCALIDADPRODUC HACER HECHO",
+      "LARANITE CFBR] 510 22 23",
+      "TUNGSTENO [FBR] 363 190 189 2",
+      "TUNGSTENO [FBR] sao 46 47",
+      "CAPACIDAD DE REFINERIA",
+      "PRODUCIR 3.16 CSCU",
+      "SELECCIÓN DE MATERIALES",
+      "TIEMPO RESTANTE 17m 7s"
+    ].join("\n");
+    const result = parseRefineryOcrText(capture);
+    expect(result).not.toBeNull();
+    expect(result).toMatchObject({
+      processing: true, timerText: "17m 7s",
+      location: "HUR-L2 ESTACIÓN FAITHFUL DREAM"
+    });
+    expect(result?.workOrderNumber).toMatch(/^OCR-[A-F0-9]+$/);
+    expect(result?.materials).toHaveLength(2);
+    expect(result?.materials[0]).toMatchObject({ material: "LARANITE", quality: 510, yieldCscu: 22, yieldScu: 0.22 });
+    expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO", quality: null, yieldCscu: 236, yieldScu: 2.36 });
+    expect(result?.materials[1].qualityBreakdown?.map(row => row.quality)).toEqual([363, 530]);
+  });
 });

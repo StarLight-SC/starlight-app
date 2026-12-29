@@ -52,7 +52,7 @@ function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
     const numeric = [...raw.matchAll(/\\b(\\d{1,4}|[oO][0-9]{2}|sao)\\b/g)];
     if (numeric.length < 2) continue;
     const first = numeric[0];
-    const nameRaw = raw.slice(0, first.index).replace(/\\[[^\\]]*\\]/g, " ").replace(/\\b(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\\b/gi, " ").replace(/[()[\\]{}]/g, " ").replace(/\\s+/g, " ").trim();
+    const nameRaw = raw.slice(0, first.index).replace(/\\[[^\\]]*\\]/g, " ").replace(/\\bC?(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\\]?/gi, " ").replace(/[()[\\]{}]/g, " ").replace(/\\s+/g, " ").trim();
     if (!nameRaw || /^(?:MATERIAL|MATERIALES|SELECCIONADOS|PRODUCIDOS)$/i.test(nameRaw) || /INERTE|INERT/i.test(nameRaw)) continue;
     const qualityToken = first[1].toLowerCase();
     const quality = qualityToken === "sao" ? 530 : Number(qualityToken.replace(/^o/, "0"));

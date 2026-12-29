@@ -238,7 +238,7 @@ fn recognize_refinery_image_rows(
     for (top, bottom, _, mut row_words) in rows {
         row_words.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         let row = row_words.into_iter().map(|(_, text)| text).collect::<Vec<_>>().join(" ");
-        if !row.trim().is_empty() { lines.push(((top + bottom) / 2.0, row)); }
+        if !row.trim().is_empty() { lines.push((((top + bottom) / 2.0 / image.height() as f32) * 1000.0, row)); }
     }
     Ok(lines)
 }
@@ -252,7 +252,6 @@ fn recognize_refinery_image(
         .into_iter().map(|(_, text)| text).collect::<Vec<_>>().join("\n"))
 }
 
-#[cfg(target_os = "windows")]
 fn refinery_ocr_normalize(value: &str) -> String {
     value.chars().filter(|character| character.is_alphanumeric()).flat_map(char::to_uppercase).collect()
 }

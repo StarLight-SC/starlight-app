@@ -51,6 +51,8 @@ export function App() {
     try { return JSON.parse(localStorage.getItem("starlight.refineryActivity") ?? "null") as RefineryActivity | null; }
     catch { return null; }
   });
+  const refineryActivityRef = useRef(refineryActivity);
+  refineryActivityRef.current = refineryActivity;
   const [telemetryConfigured, setTelemetryConfigured] = useState(false);
   const [telemetryMessage, setTelemetryMessage] = useState("Esperando conexión con Star Citizen…");
   const [companionLinked, setCompanionLinked] = useState(false);
@@ -242,12 +244,13 @@ export function App() {
           // Solo confirmamos el consumo del snapshot cuando applyRefinerySnapshot
           // devuelve una actividad que contiene la orden detectada.
           const structuredObservation = { ...observation };
-          const nextActivity = applyRefinerySnapshot(refineryActivity, [structuredObservation]);
+          const nextActivity = applyRefinerySnapshot(refineryActivityRef.current, [structuredObservation]);
           const orderCreated = nextActivity?.queues.some(queue =>
             queue.workOrderNumber === observation.workOrderNumber
           ) === true;
           if (!nextActivity || !orderCreated) return;
 
+          refineryActivityRef.current = nextActivity;
           setRefineryActivity(nextActivity);
           if (usedSetup) localStorage.removeItem("starlight.refinerySetupSnapshot");
 

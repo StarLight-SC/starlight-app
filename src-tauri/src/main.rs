@@ -266,7 +266,7 @@ fn recognize_refinery_image_rows(
     let mut lines = Vec::with_capacity(rows.len());
     // Split a visual Y-row into independent horizontal panel segments. A large
     // horizontal gap is a panel boundary, not a continuation of the same text.
-    let panel_gap = (image.width() as f32 * 0.025).max(image.height() as f32 * 0.012);
+    let panel_gap = (image.width() as f32 * 0.006).max(image.height() as f32 * 0.006);
     for (top, bottom, _, mut row_words) in rows {
         row_words.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         let mut segment: Vec<(f32, f32, String)> = Vec::new();
@@ -1545,8 +1545,8 @@ mod tests {
     #[test]
     fn starvein_frame_voting_keeps_same_y_text_from_different_panels_separate() {
         let frames = vec![
-            vec![(200.0, 100.0, "Corundum +1%".to_string()), (201.0, 430.0, "CORUNDUM [FBR] 504 132".to_string())],
-            vec![(201.0, 101.0, "Corundum +1%".to_string()), (200.0, 431.0, "CORUNDUM [FBR] 504 132".to_string())],
+            vec![(200.0, 100.0, "Corundum +1%".to_string()), (201.0, 125.0, "CORUNDUM [FBR] 504 132".to_string())],
+            vec![(201.0, 101.0, "Corundum +1%".to_string()), (200.0, 126.0, "CORUNDUM [FBR] 504 132".to_string())],
         ];
         assert_eq!(
             merge_refinery_ocr_frames(&frames),

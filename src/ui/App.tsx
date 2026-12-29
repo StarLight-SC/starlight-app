@@ -497,7 +497,7 @@ export function App() {
               config: { enabled: nextEnabled, displayIndex: current.displayIndex, intervalMs: current.intervalMs, executablePath: current.executablePath }
             });
             setRefineryOcrConfig(value => ({ ...saved, shortcut: value.shortcut }));
-            setRefineryOcrStatus(saved.enabled ? "Captura OCR activada mediante atajo global." : "Captura OCR desactivada mediante atajo global.");
+            setRefineryOcrStatus(saved.enabled ? "Detección de refinería activada mediante atajo global." : "Detección de refinería desactivada mediante atajo global.");
           } catch (reason) { setRefineryOcrStatus(String(reason)); }
         });
       } catch (reason) {
@@ -543,8 +543,8 @@ export function App() {
       });
       setRefineryOcrConfig(current => ({ ...saved, shortcut: current.shortcut }));
       setRefineryOcrStatus(enabled
-        ? "Captura automática iniciada. Se actualizará la imagen en cada ciclo."
-        : "Captura automática detenida.");
+        ? "Detección automática iniciada. El OCR detallado solo se activará al entrar en la interfaz de refinería."
+        : "Detección automática detenida.");
     } catch (reason) {
       setRefineryOcrStatus("No se pudo cambiar la captura automática: " + String(reason));
     }
@@ -556,7 +556,7 @@ export function App() {
     try {
       const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs, executablePath: refineryOcrConfig.executablePath } });
       setRefineryOcrConfig(current => ({ ...saved, shortcut: current.shortcut }));
-      setRefineryOcrStatus(saved.enabled ? "Configuración guardada; iniciando captura OCR…" : "OCR de refinería desactivado");
+      setRefineryOcrStatus(saved.enabled ? "Configuración guardada; detección de refinería activa." : "Detección de refinería desactivada");
     } catch (reason) { setError(String(reason)); }
   }
 

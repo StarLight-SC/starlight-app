@@ -1,4 +1,4 @@
-import type { RefineryQueueObservation } from "./refinery";
+import type { RefineryQueueObservation, RefineryMaterialLine } from "./refinery";
 
 function cleanLine(value: string): string {
   return value.replace(/[|]/g, "I").replace(/\s+/g, " ").trim();
@@ -10,27 +10,57 @@ function parseTimer(text: string): string | null {
 }
 
 function parseWorkOrder(text: string): string | null {
-  // English: WORK ORDER 1. Spanish: ORDEN DE 1 / ORDEN DE TRABAJO 1.
-  // Requiring a number immediately after the label avoids matching
-  // "ORDEN DE TRABAJO COMPLETADA".
   const match = text.match(/(?:WORK\s*ORDER|ORDEN\s+DE(?:\s+TRABAJO)?)(?:\s*[:#-]?\s*)(\d{1,3})(?!\d)/i);
   return match?.[1] ?? null;
 }
 
-/**
- * Parses the Refinement Center in English or Spanish.
- * State, work-order and timer labels are searched in the full OCR text because
- * Windows OCR may concatenate the panel into a single paragraph.
- */
+function normalizeMaterial(value: string): string {
+  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function parseMaterials(joined: string): RefineryMaterialLine[] {
+  // OCR often flattens the complete table into one line. Each material row
+  // ends with four numeric columns: quality, yield, to-do and done.
+  const rowPattern = /([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9 .()_-]{1,32}?\s*\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\])\s+(\d{1,4})\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)/gi;
+  const grouped = new Map<string, RefineryMaterialLine>();
+  for (const match of joined.matchAll(rowPattern)) {
+    const material = match[1].replace(/\s+/g, " ").trim();
+    const quality = Number(match[2]);
+    const yieldScu = Number(match[3]);
+    const toDo = Number(match[4]);
+    const done = Number(match[5]);
+    const key = normalizeMaterial(material.replace(/\s*\[[^\]]+\]$/, ""));
+    const row = { quality, yieldScu, toDo, done };
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.qualityBreakdown = [...(existing.qualityBreakdown ?? [{ quality: existing.quality, yieldScu: existing.yieldScu, toDo: existing.toDo, done: existing.done }]), row];
+      existing.yieldScu = (existing.yieldScu ?? 0) + yieldScu;
+      existing.toDo = (existing.toDo ?? 0) + toDo;
+      existing.done = (existing.done ?? 0) + done;
+    } else {
+      grouped.set(key, { material: material.replace(/\s*\[[^\]]+\]$/, "").trim(), quality, yieldScu, toDo, done });
+    }
+  }
+  return [...grouped.values()];
+}
+
+/** Parses refinery panels in English or Spanish, including flattened OCR output. */
 export function parseRefineryOcrText(text: string): RefineryQueueObservation | null {
   const lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
   const joined = lines.join(" ");
-
-  const isProcessing = /\b(?:PROCESSING|PROCESANDO)\b/i.test(joined);
-  if (!isProcessing) return null;
-
   const workOrderNumber = parseWorkOrder(joined);
   if (!workOrderNumber) return null;
+
+  const isProcessing = /\b(?:PROCESSING|PROCESANDO)\b/i.test(joined);
+  const isFinished = /\b(?:TERMINADO|COMPLETADO|FINISHED|COMPLETED)\b/i.test(joined);
+  if (!isProcessing && !isFinished) return null;
+
+  const locationMatch = joined.match(/\b((?:HUR|ARC|CRU|MIC|PYR|MIC-L|MIC-R)[ -]?L?\d?\s+(?:ESTACI[ÓO]N|STATION)\s+[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ -]{2,40})/i);
+  const location = locationMatch?.[1]?.replace(/\s+/g, " ").trim() ?? null;
+
+  if (isFinished) {
+    return { workOrderNumber, processing: false, timerText: null, location, materials: [] };
+  }
 
   const timerLabel = /(?:TIME\s+REMAINING|TIEMPO\s+RESTANTE)/i;
   const timerMatch = timerLabel.exec(joined);
@@ -39,27 +69,7 @@ export function parseRefineryOcrText(text: string): RefineryQueueObservation | n
     : null;
   if (!timerText) return null;
 
-  const materials: RefineryQueueObservation["materials"] = [];
-  const rowPattern = /^(.+?)\s+(\d{1,4})\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)$/;
-  for (const line of lines) {
-    const match = rowPattern.exec(line);
-    if (!match) continue;
-    const material = match[1].replace(/^(?:[-•*]\s*)/, "").trim();
-    if (!material || /^(MATERIALS|MATERIALES|QUALITY|CALIDAD|YIELD|RENDIMIENTO|TO DO|POR HACER|DONE|HECHO|MATERIALS YIELDED|MATERIALES PRODUCIDOS)/i.test(material)) continue;
-    materials.push({
-      material,
-      quality: Number(match[2]),
-      yieldScu: Number(match[3]),
-      toDo: Number(match[4]),
-      done: Number(match[5]),
-    });
-  }
+  const materials = parseMaterials(joined);
   if (!materials.length) return null;
-
-  return {
-    workOrderNumber,
-    processing: true,
-    timerText,
-    materials,
-  };
+  return { workOrderNumber, processing: true, timerText, location, materials };
 }

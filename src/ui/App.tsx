@@ -561,6 +561,16 @@ export function App() {
       </section>
       {section === "dashboard" && <section className="intro"><span className="eyebrow">CENTRO DE ACTIVIDAD</span><h2>Actividad reciente</h2><p>Todas las transacciones detectadas en Game.log. Clasifica cada registro desde el desplegable solo si quieres compartirlo en una actividad.</p></section>}
       {section !== "dashboard" && <section className="intro section-intro"><span className="eyebrow">ACTIVIDAD CLASIFICADA</span><h2>{navItems.find(item => item.value === section)?.label}</h2><p>Registros asignados a esta actividad.</p></section>}
+      {section === "mineria_espacial" && refineryActivity && <section className="panel refinery-activity-panel">
+        <div className="panel-heading"><div><h3>ACTIVIDAD DE REFINADO</h3><p>{refineryActivity.queues.length} órdenes · sesión {refineryActivity.status === "open" ? "abierta" : "cerrada"}</p></div><span className="refinery-session-state">{refineryActivity.status === "open" ? "SESIÓN EN CURSO" : "SESIÓN FINALIZADA"}</span></div>
+        {refineryActivity.queues.map(queue => <article className="refinery-queue-record" key={queue.id}>
+          <div className="refinery-queue-heading"><strong>ORDEN {queue.workOrderNumber}</strong><span className={queue.status === "processing" ? "queue-state is-processing" : "queue-state is-finished"}>{queue.status === "processing" ? "PROCESANDO" : "TERMINADA"}</span></div>
+          <div className="refinery-queue-meta"><span>{queue.location || "Ubicación no reconocida"}</span><span>{queue.method || "Método no reconocido"}</span><span>{queue.status === "processing" ? "Restante: " + queue.timerText : "Finalizada: " + formatTimestamp(queue.finishedAt)}</span></div>
+          <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>PRODUCCIÓN</span><span>PENDIENTE</span><span>HECHO</span></div>
+            {queue.materials.map((material,index) => <div className="refinery-material-row" key={material.material + index}><strong>{material.material}</strong><span>{(material.qualityBreakdown ?? [{quality:material.quality,yieldScu:material.yieldScu,toDo:material.toDo,done:material.done}]).map(row => row.quality ?? "—").join(" / ")}</span><span>{format(material.yieldScu)} SCU</span><span>{format(material.toDo)}</span><span>{format(material.done)}</span></div>)}
+          </div>
+        </article>)}
+      </section>}
 
       <section className="panel activity-panel">
         <div className="panel-heading">

@@ -340,3 +340,17 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 /* Estados independientes: credencial guardada y conexión de telemetría */
 .telemetry-status-list{display:grid;gap:5px;margin-top:9px}
 .telemetry-status-list .telemetry-connection-status{margin:0!important}
+
+
+/* Registro OCR de refinado dentro de Minería espacial */
+.refinery-activity-panel{margin:0 0 18px;padding:16px;border:1px solid #4b3b29;border-radius:9px;background:linear-gradient(145deg,#151515,#101113)}
+.refinery-activity-panel>.panel-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:10px;border-bottom:1px solid #332a21}
+.refinery-session-state,.queue-state{font-size:10px;font-weight:700;letter-spacing:.7px;color:#e5ad60}
+.refinery-queue-record{margin-top:12px;padding:12px;border:1px solid #39332d;border-radius:7px;background:#0d0e10}
+.refinery-queue-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.queue-state.is-processing{color:#e5ad60}.queue-state.is-finished{color:#69d5a5}
+.refinery-queue-meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin:8px 0;color:#9da5ad;font-size:11px}
+.refinery-material-table{display:grid;gap:0;overflow-x:auto}
+.refinery-material-row{display:grid;grid-template-columns:minmax(150px,1.5fr) repeat(4,minmax(80px,1fr));gap:10px;align-items:center;padding:8px 6px;border-top:1px solid #292725;font-size:11px;white-space:nowrap}
+.refinery-material-header{color:#d99a54;font-size:9px;font-weight:700;letter-spacing:.6px}
+@media(max-width:700px){.refinery-material-row{grid-template-columns:minmax(130px,1.3fr) repeat(4,minmax(68px,1fr));gap:6px}}

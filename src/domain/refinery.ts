@@ -11,6 +11,8 @@ export interface RefineryMaterialLine {
   toDo: number | null;
   /** Completed amount shown in DONE. */
   done: number | null;
+  /** Separate refinery rows for the same material, split by quality. */
+  qualityBreakdown?: Array<{ quality: number | null; yieldScu: number | null; toDo: number | null; done: number | null }>;
 }
 
 export interface RefineryQueueObservation {
@@ -21,6 +23,8 @@ export interface RefineryQueueObservation {
   timerText: string | null;
   /** Processing method can be absent on the Processing screen. */
   method?: string | null;
+  /** Refinery location recognized from the panel header. */
+  location?: string | null;
   /** All material rows belonging to this one Work Order. */
   materials: RefineryMaterialLine[];
   /** Total cost, if retained from the setup-stage OCR snapshot. */
@@ -31,6 +35,7 @@ export interface RefineryQueue {
   id: string;
   workOrderNumber: string;
   method: string | null;
+  location: string | null;
   totalCostUec: number | null;
   startedAt: string;
   finishedAt: string | null;
@@ -146,6 +151,7 @@ export function applyRefinerySnapshot(
       existing.remainingSeconds = remainingSeconds;
       existing.materials = copyMaterials(row.materials);
       if (row.method?.trim()) existing.method = row.method.trim();
+      if (row.location?.trim()) existing.location = row.location.trim();
       if (row.totalCostUec !== undefined && row.totalCostUec !== null) existing.totalCostUec = row.totalCostUec;
       continue;
     }
@@ -154,6 +160,7 @@ export function applyRefinerySnapshot(
       id: makeId("QUEUE"),
       workOrderNumber,
       method: row.method?.trim() || null,
+      location: row.location?.trim() || null,
       totalCostUec: row.totalCostUec ?? null,
       startedAt: observedAt,
       finishedAt: null,

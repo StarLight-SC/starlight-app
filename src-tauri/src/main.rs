@@ -302,15 +302,27 @@ fn recognize_refinery_image_rows(
         let mut flush_segment = |segment: &mut Vec<(f32, f32, String)>| {
             if segment.is_empty() { return; }
             let left = segment.first().map(|item| item.0).unwrap_or(0.0);
-            let text = std::mem::take(segment).into_iter().map(|(_, _, text)| text).collect::<Vec<_>>().join(" ");
+            let mut text = String::new();
+            let mut prior_right: Option<f32> = None;
+            for (word_left, word_right, word) in std::mem::take(segment) {
+                if let Some(right_edge) = prior_right {
+                    let gap = (word_left - right_edge).max(0.0);
+                    let char_width = ((word_right - word_left) / word.chars().count().max(1) as f32).max(1.0);
+                    // Keep visible column gaps; a single-space join destroys table layout.
+                    let spaces = if gap > char_width * 1.6 { ((gap / char_width).round() as usize).clamp(2, 12) } else { 1 };
+                    text.push_str(&" ".repeat(spaces));
+                }
+                text.push_str(&word);
+                prior_right = Some(word_right);
+            }
             if !text.trim().is_empty() {
                 lines.push((((top + bottom) / 2.0 / image.height() as f32) * 1000.0,
                     (left / image.width() as f32) * 1000.0, text));
             }
         };
         for (x, right, text) in row_words {
-            if let Some(right) = previous_right {
-                if x - right > panel_gap { flush_segment(&mut segment); }
+            if let Some(previous) = previous_right {
+                if x - previous > panel_gap { flush_segment(&mut segment); }
             }
             previous_right = Some(right);
             segment.push((x, right, text));
@@ -418,7 +430,12 @@ fn merge_refinery_ocr_frames(frames: &[Vec<(f32, f32, String)>]) -> String {
         }
     }
     groups.sort_by(|left, right| {
-        (left.y_sum / left.y_count as f32).partial_cmp(&(right.y_sum / right.y_count as f32)).unwrap_or(std::cmp::Ordering::Equal)
+        (left.y_sum / left.y_count as f32)
+            .partial_cmp(&(right.y_sum / right.y_count as f32))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| (left.x_sum / left.x_count as f32)
+                .partial_cmp(&(right.x_sum / right.x_count as f32))
+                .unwrap_or(std::cmp::Ordering::Equal))
     });
     groups.into_iter().filter_map(|group| {
         group.variants.into_iter().max_by(|left, right| {

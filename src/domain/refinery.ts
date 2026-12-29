@@ -33,6 +33,8 @@ export interface RefineryQueueObservation {
   method?: string | null;
   /** Refinery location recognized from the panel header. */
   location?: string | null;
+  /** Ship selected in the materials-selection panel. */
+  selectedShip?: string | null;
   /** All material rows belonging to this one Work Order. */
   materials: RefineryMaterialLine[];
   /** Total cost, if retained from the setup-stage OCR snapshot. */
@@ -45,6 +47,7 @@ export interface RefineryQueue {
   workOrderNumber: string;
   method: string | null;
   location: string | null;
+  selectedShip: string | null;
   totalCostUec: number | null;
   startedAt: string;
   finishedAt: string | null;
@@ -171,6 +174,7 @@ export function applyRefinerySnapshot(
       if (row.rawOcrText) existing.rawOcrText = row.rawOcrText;
       if (row.method?.trim()) existing.method = row.method.trim();
       if (row.location?.trim()) existing.location = row.location.trim();
+      if (row.selectedShip?.trim()) existing.selectedShip = row.selectedShip.trim();
       if (row.totalCostUec !== undefined && row.totalCostUec !== null) existing.totalCostUec = row.totalCostUec;
       continue;
     }
@@ -180,6 +184,7 @@ export function applyRefinerySnapshot(
       workOrderNumber,
       method: row.method?.trim() || null,
       location: row.location?.trim() || null,
+      selectedShip: row.selectedShip?.trim() || null,
       totalCostUec: row.totalCostUec ?? null,
       startedAt: observedAt,
       finishedAt: null,

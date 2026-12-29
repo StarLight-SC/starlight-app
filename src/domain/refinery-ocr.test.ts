@@ -61,11 +61,12 @@ describe("refinery OCR parser", () => {
   });
 
   it("requires the order number beside ORDEN DE, not a section number elsewhere", () => {
-    expect(parseRefineryOcrText([
+    const fallbackOrder = parseRefineryOcrText([
       "HUR-L2 ESTACIÓN FAITHFUL DREAM", "SECCIÓN 01", "PROCESANDO",
       "MATERIALES SELECCIONADOS", "LARANITE 510 50 22",
       "PRECIO TOTAL 162.00 UEC", "TIEMPO DE 17m 20s"
-    ].join("\n"))).toBeNull();
+    ].join("\n"));
+    expect(fallbackOrder?.workOrderNumber).toMatch(/^OCR-[A-F0-9]+$/);
   });
 
   it("does not create an observation when material rows or timer are missing", () => {

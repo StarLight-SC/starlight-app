@@ -156,7 +156,7 @@ export function parseRefinerySetupSnapshot(text: string): RefinerySetupSnapshot 
  * recognizable material rows. */
 export function parseRefineryOcrText(text: string): RefineryQueueObservation | null {
   const lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
-  const processingIndex = lines.findIndex(line => /^(?:\/\/\s*)?(?:PROCESANDO|PROCESSING)\b/i.test(line));
+  const processingIndex = lines.findIndex(line => /\b(?:PROCESANDO|PROCESSING)\b/i.test(line));
   if (processingIndex < 0) return null;
   const timerIndex = lines.findIndex((line, index) => index >= processingIndex && /TIEMPO\s+(?:DE|RESTANTE)|TIME\s+REMAINING/i.test(line));
   if (timerIndex < 0) return null;

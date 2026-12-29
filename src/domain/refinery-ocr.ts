@@ -52,8 +52,8 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
 
   const currentLayout = /MATERIALES\\s+SELECCIONADOS|MATERIAL(?:ES)?\\s+SELECCIONADOS/i.test(joined);
   if (currentLayout) {
-    const pattern = /([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9 .()_-]{1,35}?(?:\\s*\\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\\])?)\\s+(\\d{1,4})\\s+(\\d{1,4})\\s+(\\d{1,4})(?=\\s|$)/gi;
-    for (const match of joined.matchAll(pattern)) {
+    const materialSection = joined.split(/\\bREFINA\\b/i).slice(1).join(" REFINA ").split(/\\bPRECIO\\s+TOTAL\\b/i)[0] ?? joined;\n    const pattern = /([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9 .()_-]{1,35}?(?:\\s*\\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\\])?)\\s+(\\d{1,4})\\s+(\\d{1,4})\\s+(\\d{1,4})(?=\\s|$)/gi;
+    for (const match of materialSection.matchAll(pattern)) {
       const name = match[1].trim();
       if (/^(MATERIALES?|SELECCIONADOS?|CALIDAD|CANTIDAD|PRODUC|REFINA|PRECIO|TOTAL)$/i.test(name)) continue;
       addRow(name, match.slice(2).map(Number));

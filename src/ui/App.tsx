@@ -506,7 +506,7 @@ export function App() {
           <button onClick={saveRefineryOcrConfig}>GUARDAR RUTA</button>
         </div>
         <div className="ocr-status-row">
-          <span className="ocr-runtime-status">{gameWindowStatus}</span>
+          <span className={`ocr-runtime-status ${gameWindowStatus.startsWith("Juego detectado") ? "is-active" : ""}`}>{gameWindowStatus}</span>
           <span className={refineryOcrConfig.enabled ? "ocr-runtime-status is-active" : "ocr-runtime-status"}>{refineryOcrConfig.enabled ? "OCR ACTIVO · usa el mismo atajo para detenerlo" : "OCR DETENIDO · activa la captura con el atajo global"}</span>
         </div>
         <div className="ocr-controls-grid">

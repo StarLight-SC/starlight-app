@@ -69,7 +69,7 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
     for (const line of sectionLines) {
       const match = line.match(rowPattern);
       if (!match) continue;
-      const name = match[1].trim();
+      const name = match[1].replace(/^(?:CALIDAD|QUALITY|CANTIDAD|QUANT(?:ITY)?|PRODUC(?:IR)?|YIELD|REFINA)\s+/i, "").trim();
       if (/^(MATERIALES?|SELECCIONADOS?|CALIDAD|CANTIDAD|PRODUC|REFINA|PRECIO|TOTAL)$/i.test(name)) continue;
       addRow(name, match.slice(2).map(Number));
     }
@@ -125,7 +125,7 @@ export function parseRefineryOcrText(text: string): RefineryQueueObservation | n
   const methodMatch = joined.match(/(?:Intercambio de Ferron|Ferron Exchange)/i);
   const costMatch = joined.match(/(?:PRECIO\s+TOTAL|TOTAL\s+PRICE)\s*([\d.,]+)/i);
   const totalCostUec = costMatch ? Number(costMatch[1].replace(/\.(?=\d{3}(?:\D|$))/g, "").replace(",", ".")) : null;
-  const locationMatch = joined.match(/\b((?:HUR|ARC|CRU|MIC|PYR|MIC-L|MIC-R)[ -]?L?\d?\s+(?:ESTACI[ÓO]N|STATION)\s+[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ -]{2,40}?)(?=\s+(?:M[ÓO]DULO|MODULE)\b|$)/i);
+  const locationMatch = joined.match(/\b((?:HUR|ARC|CRU|MIC|PYR|MIC-L|MIC-R)[ -]?L?\d?\s+(?:ESTACI[ÓO]N|STATION)\s+[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ -]{2,40}?)(?=\s+(?:M[ÓO]DULO|MODULE|CENTRO\s+DE\s+REFINAMIENTO)\b|$)/i);
   const location = locationMatch?.[1]?.replace(/\s+/g, " ").trim() ?? null;
 
   if (isFinished) return { workOrderNumber, processing: false, timerText: null, location, materials: [] };

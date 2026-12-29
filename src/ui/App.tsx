@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { register, unregister } from "@tauri-apps/plugin-global-shortcut";
@@ -11,7 +11,8 @@ import { parseRefineryOcrText, parseRefinerySetupSnapshot } from "../domain/refi
 type LogLinePayload = { line: string; line_number: number };
 type VerifiedCommercePayload = { line: string; line_number: number; location: string | null };
 type MonitorStatus = { running: boolean; watching: boolean; path: string };
-type RefineryOcrConfig = { enabled: boolean; displayIndex: number; intervalMs: number; shortcut: string; executablePath: string };
+type RefineryOcrRegion = { id: string; label: string; x: number; y: number; width: number; height: number };
+type RefineryOcrConfig = { enabled: boolean; displayIndex: number; intervalMs: number; shortcut: string; executablePath: string; regions: RefineryOcrRegion[] };
 type RefineryOcrCapture = { text: string; imageDataUrl: string; framesCaptured: number; framesRecognized: number; width: number; height: number; capturedAt: string };
 type GameMetadata = { gameVersion?: string | null; game_version?: string | null; username?: string | null };
 type Section = "dashboard" | ActivityCategory | "ajustes";
@@ -36,13 +37,17 @@ export function App() {
   const [monitorMessage, setMonitorMessage] = useState("");
   const [error, setError] = useState("");
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
-  const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500, shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? "CommandOrControl+Shift+F8", executablePath: "" });
+  const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500, shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? "CommandOrControl+Shift+F8", executablePath: "", regions: [] });
   const refineryOcrConfigRef = useRef(refineryOcrConfig);
   refineryOcrConfigRef.current = refineryOcrConfig;
   const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
   const [refineryOcrCapture, setRefineryOcrCapture] = useState<RefineryOcrCapture | null>(null);
   const [ocrFilePreview, setOcrFilePreview] = useState("");
+  const [ocrEditorImagePath, setOcrEditorImagePath] = useState("");
+  const [ocrRegionLabel, setOcrRegionLabel] = useState("MATERIALES PRODUCIDOS");
+  const [ocrRegionStart, setOcrRegionStart] = useState<{x:number;y:number}|null>(null);
+  const [ocrRegionDraft, setOcrRegionDraft] = useState<{x:number;y:number;width:number;height:number}|null>(null);
   const [ocrFileName, setOcrFileName] = useState("");
   const [ocrFileStatus, setOcrFileStatus] = useState("Selecciona una captura guardada para probar el OCR sin abrir Star Citizen.");
   const [gameWindowStatus, setGameWindowStatus] = useState("Buscando StarCitizen.exe…");
@@ -116,7 +121,7 @@ export function App() {
       if (active) setCompanionLinked(false);
     });
     void invoke<RefineryOcrConfig>("get_refinery_ocr_config").then(config => {
-      if (active) setRefineryOcrConfig(current => ({ ...config, shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? current.shortcut }));
+      if (active) setRefineryOcrConfig(current => ({ ...config, regions: config.regions ?? [], shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? current.shortcut }));
     }).catch(() => {});
     void invoke<boolean>("get_telemetry_configured").then(configured => {
       if (active) {
@@ -530,7 +535,8 @@ export function App() {
     setOcrFileName(selected.split(/[\\/]/).pop() ?? selected);
     setOcrFileStatus("Procesando imagen con Windows OCR…");
     try {
-      const text = await invoke<string>("recognize_refinery_image_file", { path: selected });
+      setOcrEditorImagePath(selected);
+      const text = await invoke<string>("recognize_refinery_image_file", { path: selected, regions: refineryOcrConfig.regions });
       setOcrFilePreview(text);
       setOcrFileStatus(text.trim() ? "Lectura completada. Este resultado es solo de diagnóstico; no crea actividades ni colas." : "OCR ejecutado, pero no se reconoció texto.");
     } catch (reason) {
@@ -542,7 +548,7 @@ export function App() {
     setError("");
     setRefineryOcrStatus("Realizando captura de prueba…");
     try {
-      const capture = await invoke<RefineryOcrCapture>("test_refinery_ocr", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs, executablePath: refineryOcrConfig.executablePath } });
+      const capture = await invoke<RefineryOcrCapture>("test_refinery_ocr", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs, executablePath: refineryOcrConfig.executablePath, regions: refineryOcrConfig.regions } });
       setRefineryOcrCapture(capture);
       setRefineryOcrPreview(capture.text.slice(0, 4000));
       setRefineryOcrStatus(`Captura manual correcta · ${capture.framesRecognized}/${capture.framesCaptured} fotogramas · ${capture.width}×${capture.height}.`);
@@ -625,7 +631,7 @@ export function App() {
   async function saveRefineryOcrConfig() {
     setError("");
     try {
-      const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs, executablePath: refineryOcrConfig.executablePath } });
+      const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs, executablePath: refineryOcrConfig.executablePath, regions: refineryOcrConfig.regions } });
       setRefineryOcrConfig(current => ({ ...saved, shortcut: current.shortcut }));
       setRefineryOcrStatus(saved.enabled ? "Configuración guardada; detección de refinería activa." : "Detección de refinería desactivada");
     } catch (reason) { setError(String(reason)); }
@@ -688,6 +694,20 @@ export function App() {
             </select>
             <small>Frecuencia de comprobación; el OCR detallado solo se activa al detectar la interfaz de refinería.</small>
           </label>
+        </div>
+        <div className="ocr-region-editor">
+          <h4>PERFIL DE ZONAS OCR · CONFIGURACIÓN ADMINISTRATIVA</h4>
+          <p>Configura una vez las regiones de la interfaz. Dibuja cada rectángulo sobre una captura de referencia y asigna su función. El perfil se guarda localmente y se aplica tanto a capturas de prueba como a la lectura en vivo.</p>
+          <div className="ocr-actions"><button type="button" className="secondary-action" onClick={async () => { const selected = await open({ multiple:false, directory:false, title:"Captura de referencia para configurar zonas", filters:[{name:"Imágenes",extensions:["png","jpg","jpeg"]}] }); if (typeof selected === "string") setOcrEditorImagePath(selected); }}>CARGAR CAPTURA DE REFERENCIA…</button></div>
+          {ocrEditorImagePath && <div style={{position:"relative",width:"100%",maxWidth:"1100px",lineHeight:0, userSelect:"none"}} onPointerDown={event => { const rect=event.currentTarget.getBoundingClientRect(); const x=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)); const y=Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height)); setOcrRegionStart({x,y}); setOcrRegionDraft({x,y,width:0,height:0}); event.currentTarget.setPointerCapture(event.pointerId); }} onPointerMove={event => { if(!ocrRegionStart)return; const rect=event.currentTarget.getBoundingClientRect(); const x=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)); const y=Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height)); setOcrRegionDraft({x:Math.min(x,ocrRegionStart.x),y:Math.min(y,ocrRegionStart.y),width:Math.abs(x-ocrRegionStart.x),height:Math.abs(y-ocrRegionStart.y)}); }} onPointerUp={() => setOcrRegionStart(null)}>
+            <img src={convertFileSrc(ocrEditorImagePath)} alt="Captura de referencia para dibujar zonas OCR" draggable={false} style={{display:"block",width:"100%",height:"auto",border:"1px solid #59616d"}}/>
+            {refineryOcrConfig.regions.map(region => <div key={region.id} style={{position:"absolute",left:(region.x*100)+"%",top:(region.y*100)+"%",width:(region.width*100)+"%",height:(region.height*100)+"%",border:"2px solid #f59e0b",background:"rgba(245,158,11,.12)",boxSizing:"border-box",pointerEvents:"none"}}><span style={{position:"absolute",left:0,top:0,background:"#f59e0b",color:"#111",fontSize:"11px",lineHeight:1.2,padding:"3px 5px"}}>{region.label}</span></div>)}
+            {ocrRegionDraft && <div style={{position:"absolute",left:(ocrRegionDraft.x*100)+"%",top:(ocrRegionDraft.y*100)+"%",width:(ocrRegionDraft.width*100)+"%",height:(ocrRegionDraft.height*100)+"%",border:"2px dashed #38bdf8",background:"rgba(56,189,248,.12)",pointerEvents:"none"}}/>}
+          </div>}
+          <div className="pathbar"><select value={ocrRegionLabel} onChange={event=>setOcrRegionLabel(event.target.value)}><option>MATERIALES PRODUCIDOS</option><option>MATERIALES SELECCIONADOS</option><option>ESTADO Y TEMPORIZADOR</option><option>UBICACIÓN</option><option>ESPECIALIZACIONES · IGNORAR</option></select><button type="button" className="secondary-action" disabled={!ocrRegionDraft || ocrRegionDraft.width<0.01 || ocrRegionDraft.height<0.01} onClick={()=>{ if(!ocrRegionDraft)return; setRefineryOcrConfig(current=>({...current,regions:[...current.regions,{id:crypto.randomUUID(),label:ocrRegionLabel,...ocrRegionDraft}]})); setOcrRegionDraft(null); }}>AÑADIR ZONA DIBUJADA</button></div>
+          <div className="ocr-region-list">{refineryOcrConfig.regions.map(region=><div key={region.id} className="pathbar"><strong>{region.label}</strong><small>{Math.round(region.x*100)}%, {Math.round(region.y*100)}% · {Math.round(region.width*100)}×{Math.round(region.height*100)}%</small><button type="button" className="secondary-action" onClick={()=>setRefineryOcrConfig(current=>({...current,regions:current.regions.filter(item=>item.id!==region.id)}))}>ELIMINAR</button></div>)}</div>
+          <p className="telemetry-status">Las zonas «ESPECIALIZACIONES · IGNORAR» se excluyen del texto entregado al parser. Guarda el perfil para aplicarlo.</p>
+          <button type="button" onClick={saveRefineryOcrConfig}>GUARDAR PERFIL DE ZONAS</button>
         </div>
         <div className="ocr-actions">
           <button className="secondary-action" onClick={() => void setRefineryOcrEnabled(!refineryOcrConfig.enabled)}>{refineryOcrConfig.enabled ? "DETENER DETECCIÓN AUTOMÁTICA" : "ACTIVAR DETECCIÓN AUTOMÁTICA"}</button>

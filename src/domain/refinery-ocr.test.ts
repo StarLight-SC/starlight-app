@@ -82,7 +82,7 @@ describe("refinery OCR text parser", () => {
     expect(result).toMatchObject({ workOrderNumber: "1", processing: true, timerText: "17m 7s" });
     expect(result?.materials).toHaveLength(2);
     expect(result?.materials[0]).toMatchObject({ material: "LARANITE", quality: 510, yieldScu: 22, toDo: 23, done: 0 });
-    expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO", quality: null, yieldScu: 236, toDo: 236, done: 2 });
+    expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO", quality: null, yieldScu: 2.36, toDo: 2.36, done: 0.02, yieldCscu: 236, toDoCscu: 236, doneCscu: 2 });
     expect(result?.materials[1].qualityBreakdown?.map(row => row.quality)).toEqual([363, 530]);
   });
 
@@ -98,7 +98,7 @@ describe("refinery OCR text parser", () => {
     const result = parseRefineryOcrText(spanishFlattenedProcessing);
     expect(result).toMatchObject({ workOrderNumber: "1", processing: true, timerText: "16m 51s", location: "HUR-L2 ESTACIÓN FAITHFUL DREAM" });
     expect(result?.materials).toHaveLength(2);
-    expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO", quality: null, yieldScu: 236, toDo: 236, done: 2 });
+    expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO", quality: null, yieldScu: 2.36, toDo: 2.36, done: 0.02, yieldCscu: 236, toDoCscu: 236, doneCscu: 2 });
     expect(result?.materials[1].qualityBreakdown).toHaveLength(2);
   });
 

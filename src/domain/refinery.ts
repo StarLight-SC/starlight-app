@@ -9,12 +9,16 @@ export interface RefineryMaterialLine {
   quantityCscu?: number | null;
   /** Expected refined yield retained for legacy OCR layouts. */
   yieldScu: number | null;
-  /** Remaining amount shown in TO DO. */
+  /** Remaining amount shown in TO DO, normalized to SCU. */
   toDo: number | null;
-  /** Completed amount shown in DONE. */
+  /** Completed amount shown in DONE, normalized to SCU. */
   done: number | null;
+  /** Original OCR values in cSCU, retained for audit and recalculation. */
+  yieldCscu?: number | null;
+  toDoCscu?: number | null;
+  doneCscu?: number | null;
   /** Separate refinery rows for the same material, split by quality. */
-  qualityBreakdown?: Array<{ quality: number | null; quantityCscu?: number | null; yieldScu: number | null; toDo: number | null; done: number | null }>;
+  qualityBreakdown?: Array<{ quality: number | null; quantityCscu?: number | null; yieldScu: number | null; toDo: number | null; done: number | null; yieldCscu?: number | null; toDoCscu?: number | null; doneCscu?: number | null }>;
 }
 
 export interface RefineryQueueObservation {

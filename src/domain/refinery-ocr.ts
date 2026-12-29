@@ -44,16 +44,24 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
     }
     // Legacy processing screen: QUALITY, YIELD, TO DO, DONE.
     if (values.length === 4) {
-      const [quality, yieldScu, toDo, done] = values;
-      const row = { quality, yieldScu, toDo, done };
+      const [quality, yieldCscu, toDoCscu, doneCscu] = values;
+      // The confirmed processing panel reports these amounts in centi-SCU.
+      // Keep source integers but expose normalized SCU to the activity/sale matcher.
+      const yieldScu = yieldCscu / 100;
+      const toDo = toDoCscu / 100;
+      const done = doneCscu / 100;
+      const row = { quality, yieldScu, toDo, done, yieldCscu, toDoCscu, doneCscu };
       if (existing) {
-        existing.qualityBreakdown = [...(existing.qualityBreakdown ?? [{ quality: existing.quality, yieldScu: existing.yieldScu, toDo: existing.toDo, done: existing.done }]), row];
+        existing.qualityBreakdown = [...(existing.qualityBreakdown ?? [{ quality: existing.quality, yieldScu: existing.yieldScu, toDo: existing.toDo, done: existing.done, yieldCscu: existing.yieldCscu, toDoCscu: existing.toDoCscu, doneCscu: existing.doneCscu }]), row];
         existing.quality = null;
         existing.yieldScu = (existing.yieldScu ?? 0) + yieldScu;
         existing.toDo = (existing.toDo ?? 0) + toDo;
         existing.done = (existing.done ?? 0) + done;
+        existing.yieldCscu = (existing.yieldCscu ?? 0) + yieldCscu;
+        existing.toDoCscu = (existing.toDoCscu ?? 0) + toDoCscu;
+        existing.doneCscu = (existing.doneCscu ?? 0) + doneCscu;
       } else {
-        grouped.set(key, { material, quality, yieldScu, toDo, done });
+        grouped.set(key, { material, quality, yieldScu, toDo, done, yieldCscu, toDoCscu, doneCscu });
       }
     }
   };

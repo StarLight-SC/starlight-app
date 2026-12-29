@@ -357,7 +357,16 @@ fn merge_refinery_ocr_frames(frames: &[Vec<(f32, String)>]) -> String {
 
 
 fn refinery_context_normalize(value: &str) -> String {
-    value.to_lowercase().chars().filter(|character| character.is_alphanumeric()).collect()
+    value.to_lowercase().chars().filter_map(|character| match character {
+        'á' | 'à' | 'ä' => Some('a'),
+        'é' | 'è' | 'ë' => Some('e'),
+        'í' | 'ì' | 'ï' => Some('i'),
+        'ó' | 'ò' | 'ö' => Some('o'),
+        'ú' | 'ù' | 'ü' => Some('u'),
+        'ñ' => Some('n'),
+        other if other.is_alphanumeric() => Some(other),
+        _ => None,
+    }).collect()
 }
 
 fn refinery_context_detected(text: &str) -> bool {
@@ -400,7 +409,7 @@ fn capture_refinery_probe(_config: &RefineryOcrConfig) -> Result<String, String>
     let _ = control.stop();
     let (width, height, pixels) = frame.ok_or_else(|| "Star Citizen no entregó un fotograma para detectar la interfaz.".to_string())?;
     let rgba = image::RgbaImage::from_raw(width, height, pixels).ok_or_else(|| "El fotograma de detección tiene dimensiones no válidas.".to_string())?;
-    let small = image::DynamicImage::ImageRgba8(rgba).thumbnail(960, 540).grayscale().adjust_contrast(18.0);
+    let small = image::DynamicImage::ImageRgba8(rgba).thumbnail(1280, 720).grayscale().adjust_contrast(18.0);
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|error| format!("No se pudo iniciar Windows OCR: {error}"))?;
     recognize_refinery_image(&small, &engine)
 }

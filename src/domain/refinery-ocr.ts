@@ -77,7 +77,7 @@ function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
     // A specialization entry has its bonus after the material name. If the
     // bonus is before the anchored commodity, it belongs to another panel's
     // text merged into this OCR row and is deliberately ignored.
-    if (/[+-]\s*\d+(?:[.,]\d+)?\s*%|[+-]\s*\d+\s*\/\s*\d+/i.test(materialAndColumns)) continue;
+    if (/[+-]\s*\d+(?:[.,]\d+)?\s*(?:%|\b)|[+-]\s*\d+\s*\/\s*\d+/i.test(materialAndColumns)) continue;
     const numeric = [...materialAndColumns.matchAll(/\b(\d{1,4}|[oO][0-9]{2}|sao)\b/g)];
     if (numeric.length < 2) continue;
     const material = canonicalMaterial(materialAndColumns.slice(0, numeric[0].index));

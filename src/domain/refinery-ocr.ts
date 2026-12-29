@@ -64,12 +64,10 @@ export function parseRefineryOcrText(text: string): RefineryQueueObservation | n
 
   const timerLabel = /(?:TIME\s+REMAINING|TIEMPO\s+RESTANTE)/i;
   const timerMatch = timerLabel.exec(joined);
-  const timerText = timerMatch
-    ? parseTimer(joined.slice(timerMatch.index + timerMatch[0].length).slice(0, 48))
-    : null;
+  const timerText = timerMatch ? parseTimer(joined) : null;
   if (!timerText) return null;
 
-  const materials = parseMaterials(joined);
+  const materials = parseMaterials(joined, lines);
   if (!materials.length) return null;
   return { workOrderNumber, processing: true, timerText, location, materials };
 }

@@ -25,7 +25,7 @@ function normalizeMaterial(value: string): string {
 function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[] {
   const grouped = new Map<string, RefineryMaterialLine>();
   const addRow = (rawName: string, values: number[]) => {
-    const material = rawName.replace(/\s*\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\]$/i, "").replace(/\s+/g, " ").trim();
+    const material = rawName.replace(/^(?:(?:CALIDAD|QUALITY|CANTIDAD|QUANT(?:ITY)?|PRODUC(?:IR)?|YIELD|REFINA)\s+)+/i, "").replace(/\s*\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\]$/i, "").replace(/\s+/g, " ").trim();
     if (!material) return;
     const key = normalizeMaterial(material);
     const existing = grouped.get(key);
@@ -125,7 +125,7 @@ export function parseRefineryOcrText(text: string): RefineryQueueObservation | n
   const methodMatch = joined.match(/(?:Intercambio de Ferron|Ferron Exchange)/i);
   const costMatch = joined.match(/(?:PRECIO\s+TOTAL|TOTAL\s+PRICE)\s*([\d.,]+)/i);
   const totalCostUec = costMatch ? Number(costMatch[1].replace(/\.(?=\d{3}(?:\D|$))/g, "").replace(",", ".")) : null;
-  const locationMatch = joined.match(/\b((?:HUR|ARC|CRU|MIC|PYR|MIC-L|MIC-R)[ -]?L?\d?\s+(?:ESTACI[ÓO]N|STATION)\s+[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ -]{2,40}?)(?=\s+(?:M[ÓO]DULO|MODULE|CENTRO\s+DE\s+REFINAMIENTO)\b|$)/i);
+  const locationMatch = joined.match(/\b((?:HUR|ARC|CRU|MIC|PYR|MIC-L|MIC-R)[ -]?L?\d?\s+(?:ESTACI[ÓO]N|STATION)\s+[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ /-]{2,40}?)(?=\s*(?:\/|M[ÓO]DULO\b|MODULE\b|CENTRO\s+DE\s+REFINAMIENTO\b)|$)/i);
   const location = locationMatch?.[1]?.replace(/\s+/g, " ").trim() ?? null;
 
   if (isFinished) return { workOrderNumber, processing: false, timerText: null, location, materials: [] };

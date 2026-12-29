@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseRefineryOcrText } from "./refinery-ocr";
+import { applyRefinerySnapshot } from "./refinery";
 
 const englishProcessing = `
 REFINEMENT CENTER

@@ -201,7 +201,7 @@ fn refinery_ocr_quality(text: &str) -> usize {
 fn recognize_refinery_image_rows(
     image: &image::DynamicImage,
     engine: &windows::Media::Ocr::OcrEngine,
-) -> Result<Vec<(f32, String)>, String> {
+) -> Result<Vec<(f32, f32, String)>, String> {
     use windows::{Graphics::Imaging::BitmapDecoder, Storage::Streams::{DataWriter, InMemoryRandomAccessStream}};
     let mut png = std::io::Cursor::new(Vec::new());
     image.write_to(&mut png, image::ImageFormat::Png).map_err(|e| e.to_string())?;

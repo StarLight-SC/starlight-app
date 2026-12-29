@@ -1346,6 +1346,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn base64_preview_encoding_matches_standard_padding() {
+        assert_eq!(encode_base64(b""), "");
+        assert_eq!(encode_base64(b"f"), "Zg==");
+        assert_eq!(encode_base64(b"fo"), "Zm8=");
+        assert_eq!(encode_base64(b"foo"), "Zm9v");
+    }
+
+    #[test]
     fn parses_game_log_utc_timestamp() {
         let parsed = game_log_timestamp(
             "<2026-12-26T13:23:09.157Z> [Notice] SendCommodityBuyRequest",

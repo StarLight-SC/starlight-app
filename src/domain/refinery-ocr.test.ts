@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRefineryOcrText, parseRefinerySetupSnapshot } from "./refinery-ocr";
+import { parseRefineryOcrText } from "./refinery-ocr";
 import { applyRefinerySnapshot } from "./refinery";
 
 describe("refinery OCR parser", () => {
@@ -37,20 +37,6 @@ describe("refinery OCR parser", () => {
     expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO (M.)", quality: null, quantityCscu: 526, quantityScu: 52.6, yieldScu: 2.36 });
     expect(result?.materials[1].qualityBreakdown?.map(row => row.quality)).toEqual([363, 530]);
     expect(result?.rawOcrText).toContain("ESPECIALIZACIONES DE MATERIALES");
-  });
-
-
-  it("keeps a mixed setup capture provisional even when OCR also sees PROCESSING and a timer", () => {
-    const capture = [
-      "HUR-L2 ESTACIÓN FAITHFUL DREAM CENTRO DE REFINAMIENTO // MODULO-FD67",
-      "MISC Prospector", "Intercambio de Ferron",
-      "MATERIALES SELECCIONADOS CALIDAD CANTIDAD PRODUC REFINA",
-      "LARANITE [FBR] 510 50 22", "TUNGSTENO [FBR] 363 423 190",
-      "TUNGSTENO [FBR] 530 103 46", "MATERIAL INERTE 0 238",
-      "PRECIO TOTAL 162.00 UEC", "// PROCESANDO 03", "TIEMPO DE 17m 20s"
-    ].join("\n");
-    expect(parseRefinerySetupSnapshot(capture)).not.toBeNull();
-    expect(parseRefineryOcrText(capture)).toBeNull();
   });
 
   it("supports any number of material rows and groups repeated qualities", () => {

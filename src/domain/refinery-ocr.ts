@@ -141,7 +141,7 @@ export interface RefinerySetupSnapshot {
 /** Captures configuration-only data without creating a live Work Order. */
 export function parseRefinerySetupSnapshot(text: string): RefinerySetupSnapshot | null {
   const lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
-  if (parseProcessingMaterials(lines).length > 0) return null;
+  if (/^(?:\/\/\s*)?(?:PROCESANDO|PROCESSING)\b/im.test(text)) return null;
   const materials = parseSelectedMaterials(lines);
   const method = lines.find(line => /Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i.test(line))
     ?.match(/Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i)?.[0] ?? null;
@@ -164,7 +164,8 @@ export function parseRefineryOcrText(text: string): RefineryQueueObservation | n
   if (timerIndex < 0) return null;
   const timerText = parseTimer(lines.slice(timerIndex, timerIndex + 3).join(" "));
   if (!timerText) return null;
-  const selectedMaterials = parseProcessingMaterials(lines);
+  const materials = parseProcessingMaterials(lines);
+  const selectedMaterials = materials.length ? materials : parseSelectedMaterials(lines);
   if (!selectedMaterials.length) return null;
   const location = extractLocation(lines);
   const explicitOrder = extractWorkOrderNumber(lines);

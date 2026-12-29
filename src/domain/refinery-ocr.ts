@@ -65,10 +65,6 @@ function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
   ];
   for (const raw of lines.slice(header + 1, end > header ? end : undefined)) {
     if (/ESPECIALIZACIONES?\\s+DE\\s+MATERIALES|MATERIAL\\s+SPECIALIZATIONS?/i.test(raw)) continue;
-    // A specialization entry is a material followed by a percentage/ratio
-    // bonus, not a produced-material table row.
-    if (/[+-]\\s*\\d+(?:[.,]\\d+)?\\s*%|[+-]\\s*\\d+\\s*\\/\\s*\\d+/i.test(raw)) continue;
-
     const upper = raw.toLocaleUpperCase();
     const anchors = materialNames
       .map(name => ({ name, index: upper.lastIndexOf(name) }))
@@ -78,6 +74,10 @@ function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
     const anchor = anchors[0];
     const materialStart = anchor.index;
     const materialAndColumns = raw.slice(materialStart);
+    // A specialization entry has its bonus after the material name. If the
+    // bonus is before the anchored commodity, it belongs to another panel's
+    // text merged into this OCR row and is deliberately ignored.
+    if (/[+-]\\s*\\d+(?:[.,]\\d+)?\\s*%|[+-]\\s*\\d+\\s*\\/\\s*\\d+/i.test(materialAndColumns)) continue;
     const numeric = [...materialAndColumns.matchAll(/\\b(\\d{1,4}|[oO][0-9]{2}|sao)\\b/g)];
     if (numeric.length < 2) continue;
     const material = canonicalMaterial(materialAndColumns.slice(0, numeric[0].index));

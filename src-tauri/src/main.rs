@@ -264,11 +264,33 @@ fn recognize_refinery_image_rows(
     }
     rows.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
     let mut lines = Vec::with_capacity(rows.len());
+    // Split a visual Y-row into independent horizontal panel segments. A large
+    // horizontal gap is a panel boundary, not a continuation of the same text.
+    let panel_gap = (image.width() as f32 * 0.025).max(image.height() as f32 * 0.012);
     for (top, bottom, _, mut row_words) in rows {
         row_words.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-        let row = row_words.into_iter().map(|(_, text)| text).collect::<Vec<_>>().join(" ");
-        if !row.trim().is_empty() { lines.push((((top + bottom) / 2.0 / image.height() as f32) * 1000.0, row)); }
+        let mut segment: Vec<(f32, String)> = Vec::new();
+        let mut previous_right: Option<f32> = None;
+        let mut flush_segment = |segment: &mut Vec<(f32, String)>| {
+            if segment.is_empty() { return; }
+            let left = segment.first().map(|item| item.0).unwrap_or(0.0);
+            let text = std::mem::take(segment).into_iter().map(|(_, _, text)| text).collect::<Vec<_>>().join(" ");
+            if !text.trim().is_empty() {
+                lines.push((((top + bottom) / 2.0 / image.height() as f32) * 1000.0,
+                    (left / image.width() as f32) * 1000.0, text));
+            }
+        };
+        for (x, text) in row_words {
+            if let Some(right) = previous_right {
+                if x - right > panel_gap { flush_segment(&mut segment); }
+            }
+            previous_right = Some(x + text.chars().count() as f32 * (image.height() as f32 * 0.008));
+            segment.push((x, text));
+        }
+        flush_segment(&mut segment);
     }
+    lines.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
+        .then_with(|| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal)));
     Ok(lines)
 }
 
@@ -303,29 +325,33 @@ fn refinery_ocr_edit_distance(left: &str, right: &str) -> usize {
 
 /// Combines a multi-frame burst. Y-position identifies the same visual row;
 /// fuzzy text grouping votes away OCR substitutions and keeps the richest tie.
-fn merge_refinery_ocr_frames(frames: &[Vec<(f32, String)>]) -> String {
+fn merge_refinery_ocr_frames(frames: &[Vec<(f32, f32, String)>]) -> String {
     struct RowGroup {
         y_sum: f32,
         y_count: usize,
+        x_sum: f32,
+        x_count: usize,
         variants: Vec<(String, usize)>,
         seen_frames: std::collections::HashSet<usize>,
     }
     let mut groups: Vec<RowGroup> = Vec::new();
     for (frame_index, frame) in frames.iter().enumerate() {
-        for (y, text) in frame {
+        for (y, x, text) in frame {
             let group_index = groups.iter().enumerate()
                 .filter(|(_, group)| !group.seen_frames.contains(&frame_index))
-                .map(|(index, group)| (index, (group.y_sum / group.y_count as f32 - *y).abs()))
-                .filter(|(_, distance)| *distance <= 30.0)
-                .min_by(|left, right| left.1.partial_cmp(&right.1).unwrap_or(std::cmp::Ordering::Equal))
+                .map(|(index, group)| (index, ((group.y_sum / group.y_count as f32 - *y).abs(), (group.x_sum / group.x_count as f32 - *x).abs())))
+                .filter(|(_, (dy, dx))| *dy <= 30.0 && *dx <= 45.0)
+                .min_by(|left, right| (left.1.0 + left.1.1).partial_cmp(&(right.1.0 + right.1.1)).unwrap_or(std::cmp::Ordering::Equal))
                 .map(|(index, _)| index);
             let index = group_index.unwrap_or_else(|| {
-                groups.push(RowGroup { y_sum: 0.0, y_count: 0, variants: Vec::new(), seen_frames: std::collections::HashSet::new() });
+                groups.push(RowGroup { y_sum: 0.0, y_count: 0, x_sum: 0.0, x_count: 0, variants: Vec::new(), seen_frames: std::collections::HashSet::new() });
                 groups.len() - 1
             });
             let group = &mut groups[index];
             group.y_sum += *y;
             group.y_count += 1;
+            group.x_sum += *x;
+            group.x_count += 1;
             group.seen_frames.insert(frame_index);
             let normalized = refinery_ocr_normalize(text);
             let variant_index = group.variants.iter().position(|(existing, _)| {
@@ -1517,13 +1543,25 @@ mod tests {
     }
 
     #[test]
+    fn starvein_frame_voting_keeps_same_y_text_from_different_panels_separate() {
+        let frames = vec![
+            vec![(200.0, 100.0, "Corundum +1%".to_string()), (201.0, 430.0, "CORUNDUM [FBR] 504 132".to_string())],
+            vec![(201.0, 101.0, "Corundum +1%".to_string()), (200.0, 431.0, "CORUNDUM [FBR] 504 132".to_string())],
+        ];
+        assert_eq!(
+            merge_refinery_ocr_frames(&frames),
+            "Corundum +1%\\nCORUNDUM [FBR] 504 132"
+        );
+    }
+
+    #[test]
     fn starvein_frame_voting_prefers_repeated_ocr_reading() {
         let frames = vec![
-            vec![(100.0, "Quantanium 575 SCU".to_string())],
-            vec![(102.0, "Quantanium S75 SCU".to_string())],
-            vec![(99.0, "Quantanium 575 SCU".to_string())],
-            vec![(101.0, "Quantanium 575 SCU".to_string())],
-            vec![(100.0, "Quantanium 575 SCU".to_string())],
+            vec![(100.0, 100.0, "Quantanium 575 SCU".to_string())],
+            vec![(102.0, 101.0, "Quantanium S75 SCU".to_string())],
+            vec![(99.0, 100.0, "Quantanium 575 SCU".to_string())],
+            vec![(101.0, 100.0, "Quantanium 575 SCU".to_string())],
+            vec![(100.0, 100.0, "Quantanium 575 SCU".to_string())],
         ];
         assert_eq!(merge_refinery_ocr_frames(&frames), "Quantanium 575 SCU");
     }
@@ -1531,9 +1569,9 @@ mod tests {
     #[test]
     fn starvein_frame_voting_keeps_rows_with_partial_frame_failures() {
         let frames = vec![
-            vec![(100.0, "Quantanium 575 SCU".to_string()), (150.0, "Laranite 200 SCU".to_string())],
+            vec![(100.0, 100.0, "Quantanium 575 SCU".to_string()), (150.0, 100.0, "Laranite 200 SCU".to_string())],
             vec![(101.0, "Quantanium 575 SCU".to_string())],
-            vec![(99.0, "Quantanium 575 SCU".to_string()), (151.0, "Laranite 200 SCU".to_string())],
+            vec![(99.0, 100.0, "Quantanium 575 SCU".to_string()), (151.0, 100.0, "Laranite 200 SCU".to_string())],
         ];
         assert_eq!(merge_refinery_ocr_frames(&frames), "Quantanium 575 SCU\nLaranite 200 SCU");
     }
@@ -1541,8 +1579,8 @@ mod tests {
     #[test]
     fn starvein_frame_voting_does_not_merge_adjacent_table_rows() {
         let frames = vec![
-            vec![(100.0, "Quantanium 575 SCU".to_string()), (145.0, "Laranite 200 SCU".to_string())],
-            vec![(101.0, "Quantanium 575 SCU".to_string()), (146.0, "Laranite 200 SCU".to_string())],
+            vec![(100.0, 100.0, "Quantanium 575 SCU".to_string()), (145.0, 100.0, "Laranite 200 SCU".to_string())],
+            vec![(101.0, 100.0, "Quantanium 575 SCU".to_string()), (146.0, 100.0, "Laranite 200 SCU".to_string())],
         ];
         assert_eq!(merge_refinery_ocr_frames(&frames), "Quantanium 575 SCU\nLaranite 200 SCU");
     }

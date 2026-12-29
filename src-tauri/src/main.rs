@@ -172,7 +172,19 @@ fn recognize_refinery_image(
     let decoder = BitmapDecoder::CreateAsync(&stream).map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
     let bitmap = decoder.GetSoftwareBitmapAsync().map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
     let result = engine.RecognizeAsync(&bitmap).map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
-    result.Text().map(|text| text.to_string()).map_err(|e| e.to_string())
+    // Preserve native Windows OCR line boundaries. A flattened string loses
+    // the row association between each material, quality, quantity and yield.
+    let ocr_lines = result.Lines().map_err(|e| e.to_string())?;
+    let count = ocr_lines.Size().map_err(|e| e.to_string())?;
+    let mut lines = Vec::with_capacity(count as usize);
+    for index in 0..count {
+        let line = ocr_lines.GetAt(index).map_err(|e| e.to_string())?;
+        let text = line.Text().map_err(|e| e.to_string())?.to_string();
+        if !text.trim().is_empty() {
+            lines.push(text.trim().to_string());
+        }
+    }
+    Ok(lines.join("\n"))
 }
 
 #[cfg(target_os = "windows")]

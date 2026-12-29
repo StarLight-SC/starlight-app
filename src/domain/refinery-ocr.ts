@@ -56,12 +56,30 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
 
   const currentLayout = /MATERIALES\s+SELECCIONADOS|MATERIAL(?:ES)?\s+SELECCIONADOS/i.test(joined);
   if (currentLayout) {
-    const materialSection = (joined.split(/\bREFINA\b/i).slice(1).join(" REFINA ").split(/\bPRECIO\s+TOTAL\b/i)[0] ?? joined);
-    const pattern = /([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9 .()_-]{1,35}?(?:\s*\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\])?)\s+(\d{1,4})\s+(\d{1,4})\s+(\d{1,4})(?=\s|$)/gi;
-    for (const match of materialSection.matchAll(pattern)) {
+    // Use OCR line boundaries to keep each material row attached to its own values.
+    // The specialization panel is outside this bounded section and is never parsed.
+    const start = lines.findIndex(line => /MATERIALES?\s+SELECCIONADOS/i.test(line));
+    const end = lines.findIndex((line, index) => index > start && /PRECIO\s+TOTAL/i.test(line));
+    const sectionLines = start >= 0 ? lines.slice(start + 1, end > start ? end : undefined) : [];
+    const rowPattern = /^(.+?)\s+(\d{1,4})\s+(\d{1,4})\s+(\d{1,4})$/i;
+    for (const line of sectionLines) {
+      const match = line.match(rowPattern);
+      if (!match) continue;
       const name = match[1].trim();
       if (/^(MATERIALES?|SELECCIONADOS?|CALIDAD|CANTIDAD|PRODUC|REFINA|PRECIO|TOTAL)$/i.test(name)) continue;
       addRow(name, match.slice(2).map(Number));
+    }
+    // Fallback only for clearly identified material rows when the OCR omitted
+    // the section heading; never parse unrelated numeric text across the screen.
+    if (grouped.size === 0 && start < 0) {
+      for (const line of lines) {
+        const match = line.match(rowPattern);
+        if (!match) continue;
+        const name = match[1].trim();
+        if (/\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\]/i.test(name) || /^MATERIAL\s+INERTE$/i.test(name)) {
+          addRow(name, match.slice(2).map(Number));
+        }
+      }
     }
   } else {
     const flatPattern = /([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9_-]{2,}\s*\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\])\s+(\d{1,4})\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)/gi;

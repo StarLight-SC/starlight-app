@@ -75,6 +75,8 @@ struct RefineryOcrConfig {
     executable_path: String,
     #[serde(default)]
     regions: Vec<RefineryOcrRegion>,
+    #[serde(default)]
+    confirmed_regions: Vec<RefineryOcrRegion>,
 }
 
 #[derive(Clone, Serialize, serde::Deserialize)]
@@ -84,7 +86,7 @@ struct RefineryOcrRegion { id: String, label: String, x: f32, y: f32, width: f32
 
 impl Default for RefineryOcrConfig {
     fn default() -> Self {
-        Self { enabled: false, display_index: 0, interval_ms: 2500, executable_path: String::new(), regions: Vec::new() }
+        Self { enabled: false, display_index: 0, interval_ms: 2500, executable_path: String::new(), regions: Vec::new(), confirmed_regions: Vec::new() }
     }
 }
 

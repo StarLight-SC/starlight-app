@@ -36,7 +36,7 @@ describe("refinery OCR parser", () => {
     expect(result?.materials).toHaveLength(2);
     expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO (M.)", quality: null, quantityCscu: 526, quantityScu: 52.6, yieldScu: 2.36 });
     expect(result?.materials[1].qualityBreakdown?.map(row => row.quality)).toEqual([363, 530]);
-    expect(result?.rawOcrText).toContain("ESPECIALIZACIONES DE MATERIALES");
+    expect(result).not.toHaveProperty("rawOcrText");
   });
 
   it("supports any number of material rows and groups repeated qualities", () => {

@@ -223,7 +223,7 @@ fn recognize_refinery_image_rows(
     // Keep each OCR word's full bounding box. The OCR engine's own line
     // grouping is unreliable on the refinery table: columns can be returned
     // as separate lines even when they share the same visual row.
-    let mut words: Vec<(f32, f32, f32, f32, String)> = Vec::new();
+    let mut words: Vec<(f32, f32, f32, f32, f32, String)> = Vec::new();
     for index in 0..count {
         let line = ocr_lines.GetAt(index).map_err(|e| e.to_string())?;
         let line_words = line.Words().map_err(|e| e.to_string())?;
@@ -233,7 +233,7 @@ fn recognize_refinery_image_rows(
             let text = word.Text().map_err(|e| e.to_string())?.to_string();
             if text.trim().is_empty() { continue; }
             let rect = word.BoundingRect().map_err(|e| e.to_string())?;
-            words.push((rect.Y, rect.Y + rect.Height, rect.X, rect.Height, text.trim().to_string()));
+            words.push((rect.Y, rect.Y + rect.Height, rect.X, rect.X + rect.Width, rect.Height, text.trim().to_string()));
         }
     }
     words.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
@@ -242,8 +242,8 @@ fn recognize_refinery_image_rows(
     // Cluster by vertical-box overlap, not by OCR line index or fixed pixels.
     // This adapts to UI scaling and keeps adjacent material rows separate.
     // Word X coordinates are retained to rebuild every row left-to-right.
-    let mut rows: Vec<(f32, f32, f32, Vec<(f32, String)>)> = Vec::new();
-    for (top, bottom, x, height, text) in words {
+    let mut rows: Vec<(f32, f32, f32, Vec<(f32, f32, String)>)> = Vec::new();
+    for (top, bottom, x, right, height, text) in words {
         let mut best: Option<(usize, f32)> = None;
         for (row_index, row) in rows.iter().enumerate() {
             let overlap = (bottom.min(row.1) - top.max(row.0)).max(0.0);
@@ -257,9 +257,9 @@ fn recognize_refinery_image_rows(
             row.0 = row.0.min(top);
             row.1 = row.1.max(bottom);
             row.2 = row.2.max(height);
-            row.3.push((x, text));
+            row.3.push((x, right, text));
         } else {
-            rows.push((top, bottom, height, vec![(x, text)]));
+            rows.push((top, bottom, height, vec![(x, right, text)]));
         }
     }
     rows.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -269,23 +269,23 @@ fn recognize_refinery_image_rows(
     let panel_gap = (image.width() as f32 * 0.025).max(image.height() as f32 * 0.012);
     for (top, bottom, _, mut row_words) in rows {
         row_words.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
-        let mut segment: Vec<(f32, String)> = Vec::new();
+        let mut segment: Vec<(f32, f32, String)> = Vec::new();
         let mut previous_right: Option<f32> = None;
-        let mut flush_segment = |segment: &mut Vec<(f32, String)>| {
+        let mut flush_segment = |segment: &mut Vec<(f32, f32, String)>| {
             if segment.is_empty() { return; }
             let left = segment.first().map(|item| item.0).unwrap_or(0.0);
-            let text = std::mem::take(segment).into_iter().map(|(_, text)| text).collect::<Vec<_>>().join(" ");
+            let text = std::mem::take(segment).into_iter().map(|(_, _, text)| text).collect::<Vec<_>>().join(" ");
             if !text.trim().is_empty() {
                 lines.push((((top + bottom) / 2.0 / image.height() as f32) * 1000.0,
                     (left / image.width() as f32) * 1000.0, text));
             }
         };
-        for (x, text) in row_words {
+        for (x, right, text) in row_words {
             if let Some(right) = previous_right {
                 if x - right > panel_gap { flush_segment(&mut segment); }
             }
-            previous_right = Some(x + text.chars().count() as f32 * (image.height() as f32 * 0.008));
-            segment.push((x, text));
+            previous_right = Some(right);
+            segment.push((x, right, text));
         }
         flush_segment(&mut segment);
     }

@@ -209,6 +209,8 @@ fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
     } else {
         original.clone().grayscale().adjust_contrast(28.0)
     };
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages()
+        .map_err(|e| format!("No se pudo iniciar Windows OCR: {e}"))?;
     let original_text = recognize_refinery_image(&original, &engine)?;
     let enhanced_text = recognize_refinery_image(&enhanced, &engine)?;
     let original_score = refinery_ocr_quality(&original_text);

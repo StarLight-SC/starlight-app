@@ -73,12 +73,18 @@ struct RefineryOcrConfig {
     interval_ms: u64,
     #[serde(default)]
     executable_path: String,
+    #[serde(default)]
+    regions: Vec<RefineryOcrRegion>,
 }
+
+#[derive(Clone, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RefineryOcrRegion { id: String, label: String, x: f32, y: f32, width: f32, height: f32 }
 
 
 impl Default for RefineryOcrConfig {
     fn default() -> Self {
-        Self { enabled: false, display_index: 0, interval_ms: 2500, executable_path: String::new() }
+        Self { enabled: false, display_index: 0, interval_ms: 2500, executable_path: String::new(), regions: Vec::new() }
     }
 }
 
@@ -298,9 +304,28 @@ fn recognize_refinery_image_rows(
 fn recognize_refinery_image(
     image: &image::DynamicImage,
     engine: &windows::Media::Ocr::OcrEngine,
+    regions: &[RefineryOcrRegion],
 ) -> Result<String, String> {
-    Ok(recognize_refinery_image_rows(image, engine)?
-        .into_iter().map(|(_, _, text)| text).collect::<Vec<_>>().join("\n"))
+    if regions.is_empty() {
+        return Ok(recognize_refinery_image_rows(image, engine)?
+            .into_iter().map(|(_, _, text)| text).collect::<Vec<_>>().join("\n"));
+    }
+    let mut output = Vec::new();
+    for region in regions {
+        if region.label.to_ascii_uppercase().contains("IGNORAR") { continue; }
+        let x = (region.x.clamp(0.0, 1.0) * image.width() as f32).round() as u32;
+        let y = (region.y.clamp(0.0, 1.0) * image.height() as f32).round() as u32;
+        let width = (region.width.clamp(0.0, 1.0) * image.width() as f32).round() as u32;
+        let height = (region.height.clamp(0.0, 1.0) * image.height() as f32).round() as u32;
+        if width < 8 || height < 8 || x >= image.width() || y >= image.height() { continue; }
+        let crop_width = width.min(image.width() - x);
+        let crop_height = height.min(image.height() - y);
+        let crop = image.crop_imm(x, y, crop_width, crop_height);
+        let lines = recognize_refinery_image_rows(&crop, engine)?;
+        let text = lines.into_iter().map(|(_, _, text)| text).collect::<Vec<_>>().join("\n");
+        if !text.trim().is_empty() { output.push(format!("[{}]\n{}", region.label, text)); }
+    }
+    Ok(output.join("\n"))
 }
 
 fn refinery_ocr_normalize(value: &str) -> String {
@@ -437,7 +462,7 @@ fn capture_refinery_probe(_config: &RefineryOcrConfig) -> Result<String, String>
     let rgba = image::RgbaImage::from_raw(width, height, pixels).ok_or_else(|| "El fotograma de detección tiene dimensiones no válidas.".to_string())?;
     let small = image::DynamicImage::ImageRgba8(rgba).thumbnail(1280, 720).grayscale().adjust_contrast(18.0);
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|error| format!("No se pudo iniciar Windows OCR: {error}"))?;
-    recognize_refinery_image(&small, &engine)
+    recognize_refinery_image(&small, &engine, &_config.regions)
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -633,7 +658,7 @@ fn test_refinery_ocr(config: RefineryOcrConfig) -> Result<RefineryOcrCapture, St
 
 #[cfg(target_os = "windows")]
 #[tauri::command]
-fn recognize_refinery_image_file(path: String) -> Result<String, String> {
+fn recognize_refinery_image_file(path: String, regions: Vec<RefineryOcrRegion>) -> Result<String, String> {
     let image_path = std::path::PathBuf::from(path.trim());
     if !image_path.is_file() {
         return Err("No se encontró el archivo de imagen seleccionado.".into());
@@ -652,13 +677,13 @@ fn recognize_refinery_image_file(path: String) -> Result<String, String> {
     }
     let engine = windows::Media::Ocr::OcrEngine::TryCreateFromUserProfileLanguages()
         .map_err(|error| format!("No se pudo iniciar Windows OCR: {error}"))?;
-    let original_text = recognize_refinery_image(&image, &engine)?;
+    let original_text = recognize_refinery_image(&image, &engine, &regions)?;
     let enlarged = image.resize(
         image.width().saturating_mul(2),
         image.height().saturating_mul(2),
         image::imageops::FilterType::Lanczos3,
     ).grayscale().adjust_contrast(28.0);
-    let enlarged_text = recognize_refinery_image(&enlarged, &engine)?;
+    let enlarged_text = recognize_refinery_image(&enlarged, &engine, &regions)?;
     let original_score = refinery_ocr_quality(&original_text);
     let enlarged_score = refinery_ocr_quality(&enlarged_text);
     Ok(if enlarged_score > original_score { enlarged_text } else { original_text })
@@ -666,7 +691,7 @@ fn recognize_refinery_image_file(path: String) -> Result<String, String> {
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-fn recognize_refinery_image_file(_path: String) -> Result<String, String> {
+fn recognize_refinery_image_file(_path: String, _regions: Vec<RefineryOcrRegion>) -> Result<String, String> {
     Err("El reconocimiento OCR de imágenes está disponible únicamente en Windows.".into())
 }
 

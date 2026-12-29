@@ -104,6 +104,26 @@ struct RefineryOcrCapture {
     captured_at: String,
 }
 
+#[tauri::command]
+fn load_ocr_reference_image(path: String) -> Result<String, String> {
+    let image_path = std::path::PathBuf::from(path.trim());
+    if !image_path.is_file() {
+        return Err("No se encontró el archivo de imagen seleccionado.".into());
+    }
+    let extension = image_path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+    let mime = match extension.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        _ => return Err("Formato no compatible. Selecciona una imagen PNG o JPG.".into()),
+    };
+    let metadata = std::fs::metadata(&image_path).map_err(|error| error.to_string())?;
+    if metadata.len() > 25 * 1024 * 1024 {
+        return Err("La imagen supera el límite de 25 MB.".into());
+    }
+    let bytes = std::fs::read(&image_path).map_err(|error| format!("No se pudo leer la captura: {error}"))?;
+    Ok(format!("data:{mime};base64,{}", encode_base64(&bytes)))
+}
+
 fn encode_base64(bytes: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut encoded = String::with_capacity((bytes.len() + 2) / 3 * 4);
@@ -1482,6 +1502,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             set_log_path,
             get_refinery_ocr_config,
+            load_ocr_reference_image,
             get_star_citizen_status,
             test_refinery_ocr,
             recognize_refinery_image_file,

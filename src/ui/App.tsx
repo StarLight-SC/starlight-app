@@ -604,7 +604,7 @@ export function App() {
         </div>
         <div className="ocr-status-row">
           <span className={`ocr-runtime-status ${gameWindowStatus.startsWith("Juego detectado") ? "is-active" : ""}`}>{gameWindowStatus}</span>
-          <span className={refineryOcrConfig.enabled ? "ocr-runtime-status is-active" : "ocr-runtime-status"}>{refineryOcrConfig.enabled ? "OCR ACTIVO · usa el mismo atajo para detenerlo" : "OCR DETENIDO · activa la captura con el atajo global"}</span>
+          <span className={refineryOcrConfig.enabled ? "ocr-runtime-status is-active" : "ocr-runtime-status"}>{refineryOcrConfig.enabled ? "DETECCIÓN ACTIVA · OCR detallado solo en la refinería" : "DETECCIÓN DESACTIVADA"}</span>
         </div>
         <div className="ocr-controls-grid">
           <label className="ocr-control-card">ATAJO DE ACTIVACIÓN
@@ -615,11 +615,20 @@ export function App() {
             <select value={refineryOcrConfig.intervalMs} onChange={event => setRefineryOcrConfig(current => ({ ...current, intervalMs: Number(event.target.value) }))}>
               <option value={1000}>1 segundo</option><option value={2500}>2,5 segundos</option><option value={5000}>5 segundos</option><option value={10000}>10 segundos</option><option value={15000}>15 segundos</option>
             </select>
-            <small>Intervalo entre lecturas de la ventana del juego.</small>
+            <small>Frecuencia de comprobación; el OCR detallado solo se activa al detectar la interfaz de refinería.</small>
           </label>
         </div>
-        <div className="ocr-actions"><button className="secondary-action" onClick={testRefineryOcr}>PROBAR CAPTURA</button><button onClick={saveRefineryOcrConfig}>GUARDAR CONFIGURACIÓN</button></div>
+        <div className="ocr-actions">
+          <button className="secondary-action" onClick={() => void setRefineryOcrEnabled(!refineryOcrConfig.enabled)}>{refineryOcrConfig.enabled ? "DETENER DETECCIÓN AUTOMÁTICA" : "ACTIVAR DETECCIÓN AUTOMÁTICA"}</button>
+          <button className="secondary-action" onClick={testRefineryOcr}>PROBAR CAPTURA MANUAL</button>
+          <button onClick={saveRefineryOcrConfig}>GUARDAR CONFIGURACIÓN</button>
+        </div>
         <p className="telemetry-status" role="status">{refineryOcrStatus}</p>
+        {refineryOcrCapture && <div className="refinery-live-capture">
+          <h4>ÚLTIMA CAPTURA DE LA INTERFAZ DE REFINERÍA</h4>
+          <img src={refineryOcrCapture.imageDataUrl} alt="Último fotograma de la interfaz de refinería" style={{ display: "block", width: "100%", maxHeight: "480px", objectFit: "contain", background: "#080b10", borderRadius: "8px" }} />
+          <small>{new Date(refineryOcrCapture.capturedAt).toLocaleString("es-ES")} · {refineryOcrCapture.framesRecognized}/{refineryOcrCapture.framesCaptured} fotogramas OCR · {refineryOcrCapture.width}×{refineryOcrCapture.height}</small>
+        </div>}
         {refineryOcrPreview && <pre className="refinery-ocr-preview">{refineryOcrPreview}</pre>}
         <div className="ocr-file-test">
           <h4>PRUEBA OCR CON UNA IMAGEN GUARDADA</h4>

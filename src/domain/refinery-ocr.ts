@@ -20,12 +20,12 @@ function normalizeMaterial(value: string): string {
 
 function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[] {
   const grouped = new Map<string, RefineryMaterialLine>();
-  const addRow = (rawName: string, values: number[], selected = true) => {
-    const material = rawName.replace(/\\s*\\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\\]$/i, "").replace(/\\s+/g, " ").trim();
+  const addRow = (rawName: string, values: number[]) => {
+    const material = rawName.replace(/\s*\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\]$/i, "").replace(/\s+/g, " ").trim();
     if (!material) return;
     const key = normalizeMaterial(material);
     const existing = grouped.get(key);
-    // Current refinery selection screen: QUALITY, AMOUNT (cSCU), YIELD.
+    // Current selection screen: QUALITY, AMOUNT (cSCU), YIELD. Production is not stored for display.
     if (values.length === 3) {
       const [quality, quantityCscu] = values;
       const row = { quality, quantityCscu, yieldScu: null, toDo: null, done: null };
@@ -33,10 +33,12 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
         existing.qualityBreakdown = [...(existing.qualityBreakdown ?? [{ quality: existing.quality, quantityCscu: existing.quantityCscu, yieldScu: existing.yieldScu, toDo: existing.toDo, done: existing.done }]), row];
         existing.quality = null;
         existing.quantityCscu = (existing.quantityCscu ?? 0) + quantityCscu;
-      } else grouped.set(key, { material, quality, quantityCscu, yieldScu: null, toDo: null, done: null });
+      } else {
+        grouped.set(key, { material, quality, quantityCscu, yieldScu: null, toDo: null, done: null });
+      }
       return;
     }
-    // Legacy processing panel: QUALITY, YIELD, TO DO, DONE.
+    // Legacy processing screen: QUALITY, YIELD, TO DO, DONE.
     if (values.length === 4) {
       const [quality, yieldScu, toDo, done] = values;
       const row = { quality, yieldScu, toDo, done };
@@ -46,27 +48,30 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
         existing.yieldScu = (existing.yieldScu ?? 0) + yieldScu;
         existing.toDo = (existing.toDo ?? 0) + toDo;
         existing.done = (existing.done ?? 0) + done;
-      } else grouped.set(key, { material, quality, yieldScu, toDo, done });
+      } else {
+        grouped.set(key, { material, quality, yieldScu, toDo, done });
+      }
     }
   };
 
-  const currentLayout = /MATERIALES\\s+SELECCIONADOS|MATERIAL(?:ES)?\\s+SELECCIONADOS/i.test(joined);
+  const currentLayout = /MATERIALES\s+SELECCIONADOS|MATERIAL(?:ES)?\s+SELECCIONADOS/i.test(joined);
   if (currentLayout) {
-    const materialSection = joined.split(/\\bREFINA\\b/i).slice(1).join(" REFINA ").split(/\\bPRECIO\\s+TOTAL\\b/i)[0] ?? joined;\n    const pattern = /([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9 .()_-]{1,35}?(?:\\s*\\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\\])?)\\s+(\\d{1,4})\\s+(\\d{1,4})\\s+(\\d{1,4})(?=\\s|$)/gi;
+    const materialSection = (joined.split(/\bREFINA\b/i).slice(1).join(" REFINA ").split(/\bPRECIO\s+TOTAL\b/i)[0] ?? joined);
+    const pattern = /([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9 .()_-]{1,35}?(?:\s*\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\])?)\s+(\d{1,4})\s+(\d{1,4})\s+(\d{1,4})(?=\s|$)/gi;
     for (const match of materialSection.matchAll(pattern)) {
       const name = match[1].trim();
       if (/^(MATERIALES?|SELECCIONADOS?|CALIDAD|CANTIDAD|PRODUC|REFINA|PRECIO|TOTAL)$/i.test(name)) continue;
       addRow(name, match.slice(2).map(Number));
     }
   } else {
-    const flatPattern = /([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9_-]{2,}\\s*\\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\\])\\s+(\\d{1,4})\\s+(\\d+(?:\\.\\d+)?)\\s+(\\d+(?:\\.\\d+)?)\\s+(\\d+(?:\\.\\d+)?)/gi;
+    const flatPattern = /([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9_-]{2,}\s*\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\])\s+(\d{1,4})\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)/gi;
     for (const match of joined.matchAll(flatPattern)) addRow(match[1], match.slice(2).map(Number));
     if (grouped.size === 0) {
-      const linePattern = /^(.+?)\\s+(\\d{1,4})\\s+(\\d+(?:\\.\\d+)?)\\s+(\\d+(?:\\.\\d+)?)\\s+(\\d+(?:\\.\\d+)?)$/;
+      const linePattern = /^(.+?)\s+(\d{1,4})\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)$/;
       for (const line of lines) {
         const match = line.match(linePattern);
         if (!match) continue;
-        const name = match[1].replace(/\\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\\]/gi, "").trim();
+        const name = match[1].replace(/\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\]/gi, "").trim();
         if (/^(MATERIALS|MATERIALES|QUALITY|CALIDAD|YIELD|RENDIMIENTO|TO DO|POR HACER|DONE|HECHO)/i.test(name)) continue;
         addRow(name, match.slice(2).map(Number));
       }
@@ -79,21 +84,22 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
 export function parseRefineryOcrText(text: string): RefineryQueueObservation | null {
   const lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
   const joined = lines.join(" ");
-  const workOrderNumber = parseWorkOrder(joined) ?? (joined.match(/(?:PROCESANDO|PROCESSING)\\s+(\\d{1,3})\\b/i)?.[1] ?? null);
+  const workOrderNumber = parseWorkOrder(joined) ?? (joined.match(/(?:PROCESANDO|PROCESSING)\s+(\d{1,3})\b/i)?.[1] ?? null);
   if (!workOrderNumber) return null;
 
   const isProcessing = /\b(?:PROCESSING|PROCESANDO)\b/i.test(joined);
   const isFinished = /\b(?:TERMINADO|COMPLETADO|FINISHED|COMPLETED)\b/i.test(joined);
   if (!isProcessing && !isFinished) return null;
 
-  const methodMatch = joined.match(/(?:Intercambio de Ferron|Ferron Exchange)/i);\n  const costMatch = joined.match(/(?:PRECIO\\s+TOTAL|TOTAL\\s+PRICE)\\s*([\\d.,]+)/i);\n  const totalCostUec = costMatch ? Number(costMatch[1].replace(/\\.(?=\\d{3}(?:\\D|$))/g, "").replace(",", ".")) : null;\n  const locationMatch = joined.match(/\b((?:HUR|ARC|CRU|MIC|PYR|MIC-L|MIC-R)[ -]?L?\d?\s+(?:ESTACI[ÓO]N|STATION)\s+[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ -]{2,40})/i);
+  const methodMatch = joined.match(/(?:Intercambio de Ferron|Ferron Exchange)/i);
+  const costMatch = joined.match(/(?:PRECIO\s+TOTAL|TOTAL\s+PRICE)\s*([\d.,]+)/i);
+  const totalCostUec = costMatch ? Number(costMatch[1].replace(/\.(?=\d{3}(?:\D|$))/g, "").replace(",", ".")) : null;
+  const locationMatch = joined.match(/\b((?:HUR|ARC|CRU|MIC|PYR|MIC-L|MIC-R)[ -]?L?\d?\s+(?:ESTACI[ÓO]N|STATION)\s+[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ -]{2,40})/i);
   const location = locationMatch?.[1]?.replace(/\s+/g, " ").trim() ?? null;
 
-  if (isFinished) {
-    return { workOrderNumber, processing: false, timerText: null, location, materials: [] };
-  }
+  if (isFinished) return { workOrderNumber, processing: false, timerText: null, location, materials: [] };
 
-  const timerLabel = /(?:TIME\s+REMAINING|TIEMPO\s+RESTANTE)/i;
+  const timerLabel = /(?:TIME\s+REMAINING|TIEMPO\s+(?:RESTANTE|DE))/i;
   if (!timerLabel.test(joined)) return null;
   const timerText = parseTimer(joined);
   if (!timerText) return null;

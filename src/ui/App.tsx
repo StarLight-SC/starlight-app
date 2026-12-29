@@ -37,7 +37,7 @@ export function App() {
   const [monitorMessage, setMonitorMessage] = useState("");
   const [error, setError] = useState("");
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
-  const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500, shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? "CommandOrControl+Shift+F8", executablePath: "", regions: [] });
+  const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500, shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? "CommandOrControl+Shift+F8", executablePath: "", regions: [], confirmedRegions: [] });
   const refineryOcrConfigRef = useRef(refineryOcrConfig);
   refineryOcrConfigRef.current = refineryOcrConfig;
   const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");

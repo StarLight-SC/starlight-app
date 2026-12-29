@@ -62,8 +62,10 @@ function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
     // The first processing-table value is the produced amount. Remaining
     // values correspond to the in-game HACER/HECHO columns when OCR sees them.
     const producedCscu = values[0];
-    const toDoCscu = values.length >= 2 ? values[1] : null;
-    const doneCscu = values.length >= 3 ? values[2] : null;
+    // Only PRODUCIR is relevant to the refinery activity. HACER and HECHO
+    // are intentionally ignored; they do not affect expected yield or sales matching.
+    const toDoCscu = null;
+    const doneCscu = null;
     const material = nameRaw.replace(/\s+/g, " ").trim();
     const key = normalizeMaterial(material);
     const row: RefineryMaterialLine = {
@@ -89,10 +91,10 @@ function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
       existing.quality = null;
       existing.yieldCscu = (existing.yieldCscu ?? 0) + producedCscu;
       existing.yieldScu = round2((existing.yieldScu ?? 0) + row.yieldScu!);
-      existing.toDoCscu = typeof existing.toDoCscu !== "number" || toDoCscu === null ? null : existing.toDoCscu + toDoCscu;
-      existing.doneCscu = typeof existing.doneCscu !== "number" || doneCscu === null ? null : existing.doneCscu + doneCscu;
-      existing.toDo = existing.toDoCscu === null ? null : round2(existing.toDoCscu / 100);
-      existing.done = existing.doneCscu === null ? null : round2(existing.doneCscu / 100);
+      existing.toDoCscu = null;
+      existing.doneCscu = null;
+      existing.toDo = null;
+      existing.done = null;
     }
   }
   return [...grouped.values()];

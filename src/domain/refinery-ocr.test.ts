@@ -113,7 +113,7 @@ describe("refinery OCR parser", () => {
     expect(result?.workOrderNumber).toMatch(/^OCR-[A-F0-9]+$/);
     expect(result?.materials).toHaveLength(2);
     expect(result?.materials[0]).toMatchObject({ material: "LARANITE", quality: 510, yieldCscu: 22, yieldScu: 0.22 });
-    expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO", quality: null, yieldCscu: 236, yieldScu: 2.36 });
+    expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO", quality: null, yieldCscu: 236, yieldScu: 2.36, toDo: null, done: null });
     expect(result?.materials[1].qualityBreakdown?.map(row => row.quality)).toEqual([363, 530]);
   });
 });

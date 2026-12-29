@@ -274,7 +274,7 @@ fn recognize_refinery_image_rows(
         let mut flush_segment = |segment: &mut Vec<(f32, String)>| {
             if segment.is_empty() { return; }
             let left = segment.first().map(|item| item.0).unwrap_or(0.0);
-            let text = std::mem::take(segment).into_iter().map(|(_, _, text)| text).collect::<Vec<_>>().join(" ");
+            let text = std::mem::take(segment).into_iter().map(|(_, text)| text).collect::<Vec<_>>().join(" ");
             if !text.trim().is_empty() {
                 lines.push((((top + bottom) / 2.0 / image.height() as f32) * 1000.0,
                     (left / image.width() as f32) * 1000.0, text));
@@ -300,7 +300,7 @@ fn recognize_refinery_image(
     engine: &windows::Media::Ocr::OcrEngine,
 ) -> Result<String, String> {
     Ok(recognize_refinery_image_rows(image, engine)?
-        .into_iter().map(|(_, text)| text).collect::<Vec<_>>().join("\n"))
+        .into_iter().map(|(_, _, text)| text).collect::<Vec<_>>().join("\n"))
 }
 
 fn refinery_ocr_normalize(value: &str) -> String {
@@ -486,7 +486,7 @@ fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<RefineryOcrCaptur
 
     let engine = OcrEngine::TryCreateFromUserProfileLanguages()
         .map_err(|e| format!("No se pudo iniciar Windows OCR: {e}"))?;
-    let mut recognized_frames: Vec<Vec<(f32, String)>> = Vec::new();
+    let mut recognized_frames: Vec<Vec<(f32, f32, String)>> = Vec::new();
     for (width, height, pixels) in captured_frames {
         let Some(rgba) = image::RgbaImage::from_raw(width, height, pixels) else { continue; };
         let original = image::DynamicImage::ImageRgba8(rgba);
@@ -501,8 +501,8 @@ fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<RefineryOcrCaptur
         let enhanced_rows = recognize_refinery_image_rows(&enhanced, &engine);
         let selected = match (original_rows, enhanced_rows) {
             (Ok(original_rows), Ok(enhanced_rows)) => {
-                let original_text = original_rows.iter().map(|(_, line)| line.as_str()).collect::<Vec<_>>().join("\n");
-                let enhanced_text = enhanced_rows.iter().map(|(_, line)| line.as_str()).collect::<Vec<_>>().join("\n");
+                let original_text = original_rows.iter().map(|(_, _, line)| line.as_str()).collect::<Vec<_>>().join("\n");
+                let enhanced_text = enhanced_rows.iter().map(|(_, _, line)| line.as_str()).collect::<Vec<_>>().join("\n");
                 if refinery_ocr_quality(&enhanced_text) > refinery_ocr_quality(&original_text) { enhanced_rows } else { original_rows }
             }
             (Ok(rows), Err(_)) | (Err(_), Ok(rows)) => rows,
@@ -1550,7 +1550,7 @@ mod tests {
         ];
         assert_eq!(
             merge_refinery_ocr_frames(&frames),
-            "Corundum +1%\\nCORUNDUM [FBR] 504 132"
+            "Corundum +1%\nCORUNDUM [FBR] 504 132"
         );
     }
 
@@ -1570,7 +1570,7 @@ mod tests {
     fn starvein_frame_voting_keeps_rows_with_partial_frame_failures() {
         let frames = vec![
             vec![(100.0, 100.0, "Quantanium 575 SCU".to_string()), (150.0, 100.0, "Laranite 200 SCU".to_string())],
-            vec![(101.0, "Quantanium 575 SCU".to_string())],
+            vec![(101.0, 100.0, "Quantanium 575 SCU".to_string())],
             vec![(99.0, 100.0, "Quantanium 575 SCU".to_string()), (151.0, 100.0, "Laranite 200 SCU".to_string())],
         ];
         assert_eq!(merge_refinery_ocr_frames(&frames), "Quantanium 575 SCU\nLaranite 200 SCU");

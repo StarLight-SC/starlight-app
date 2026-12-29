@@ -266,7 +266,7 @@ fn refinery_ocr_edit_distance(left: &str, right: &str) -> usize {
         for (column, right_char) in right.iter().enumerate() {
             current[column + 1] = (previous[column + 1] + 1)
                 .min(current[column] + 1)
-                .min(previous[column] + usize::from(left_char != right_char));
+                .min(previous[column] + if left_char != right_char { 1 } else { 0 });
         }
         previous = current;
     }
@@ -322,7 +322,6 @@ fn merge_refinery_ocr_frames(frames: &[Vec<(f32, String)>]) -> String {
     groups.into_iter().filter_map(|group| {
         group.variants.into_iter().max_by(|left, right| {
             left.1.cmp(&right.1)
-                .then_with(|| refinery_ocr_quality(&left.0).cmp(&refinery_ocr_quality(&right.0)))
                 .then_with(|| left.0.len().cmp(&right.0.len()))
         }).map(|(text, _)| text)
     }).collect::<Vec<_>>().join("\n")

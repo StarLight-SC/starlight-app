@@ -39,6 +39,30 @@ describe("refinery OCR parser", () => {
     expect(result).not.toHaveProperty("rawOcrText");
   });
 
+  it("keeps specialization bonuses out when OCR merges left and center refinery panels", () => {
+    const capture = [
+      "HUR-L2 ESTACIÓN FAITHFUL DREAM",
+      "ESPECIALIZACIONES DE MATERIALES",
+      "Corundum (C.) +1%",
+      "Oro (M.) +10%",
+      "PROCESANDO",
+      "MATERIALES PRODUCIDOS (CSCU) CALIDAD PRODUCIR",
+      "Corundum (C.) +10/0 MATERIALES PRODUCIDOS",
+      "QUANT. +20/0 CORUNDUM [FBR] 504 132",
+      "CORUNDUM [FBR] 665 19",
+      "CORUNDUM [FBR] 886 384",
+      "Laranite [FBR] -3%",
+      "ALUMINIO [FBR] 511 21",
+      "CAPACIDAD DE REFINERIA",
+      "TIEMPO RESTANTE 12m 10s"
+    ].join("\\n");
+    const result = parseRefineryOcrText(capture);
+    expect(result?.materials.map(row => row.material)).toEqual(["CORUNDUM", "ALUMINIO"]);
+    expect(result?.materials[0].qualityBreakdown?.map(row => row.quality)).toEqual([504, 665, 886]);
+    expect(result?.materials[0].yieldCscu).toBe(535);
+    expect(result?.materials[1]).toMatchObject({ material: "ALUMINIO", quality: 511, yieldCscu: 21 });
+  });
+
   it("supports any number of material rows and groups repeated qualities", () => {
     const capture = [
       "HUR-L2 ESTACIÓN FAITHFUL DREAM", "ORDEN DE 2", "MISC Prospector",

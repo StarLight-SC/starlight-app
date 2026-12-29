@@ -262,6 +262,45 @@ fn test_refinery_ocr(config: RefineryOcrConfig) -> Result<String, String> {
     capture_refinery_ocr(&config)
 }
 
+#[cfg(target_os = "windows")]
+#[tauri::command]
+fn recognize_refinery_image_file(path: String) -> Result<String, String> {
+    let image_path = std::path::PathBuf::from(path.trim());
+    if !image_path.is_file() {
+        return Err("No se encontró el archivo de imagen seleccionado.".into());
+    }
+    let extension = image_path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !["png", "jpg", "jpeg"].contains(&extension.as_str()) {
+        return Err("Formato no compatible. Selecciona una imagen PNG o JPG.".into());
+    }
+    let metadata = std::fs::metadata(&image_path).map_err(|error| error.to_string())?;
+    if metadata.len() > 25 * 1024 * 1024 {
+        return Err("La imagen supera el límite de 25 MB.".into());
+    }
+    let image = image::open(&image_path).map_err(|error| format!("No se pudo abrir la imagen: {error}"))?;
+    if image.width() < 100 || image.height() < 100 || image.width() > 12000 || image.height() > 12000 {
+        return Err("Las dimensiones de la imagen no son válidas (mínimo 100 px y máximo 12000 px por lado).".into());
+    }
+    let engine = windows::Media::Ocr::OcrEngine::TryCreateFromUserProfileLanguages()
+        .map_err(|error| format!("No se pudo iniciar Windows OCR: {error}"))?;
+    let original_text = recognize_refinery_image(&image, &engine)?;
+    let enlarged = image.resize(
+        image.width().saturating_mul(2),
+        image.height().saturating_mul(2),
+        image::imageops::FilterType::Lanczos3,
+    ).grayscale().adjust_contrast(28.0);
+    let enlarged_text = recognize_refinery_image(&enlarged, &engine)?;
+    let original_score = refinery_ocr_quality(&original_text);
+    let enlarged_score = refinery_ocr_quality(&enlarged_text);
+    Ok(if enlarged_score > original_score { enlarged_text } else { original_text })
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn recognize_refinery_image_file(_path: String) -> Result<String, String> {
+    Err("El reconocimiento OCR de imágenes está disponible únicamente en Windows.".into())
+}
+
 #[tauri::command]
 fn save_refinery_ocr_config(
     config: RefineryOcrConfig,
@@ -1053,6 +1092,7 @@ fn main() {
             get_refinery_ocr_config,
             get_star_citizen_status,
             test_refinery_ocr,
+            recognize_refinery_image_file,
             save_refinery_ocr_config,
             get_monitor_status,
             get_recent_commerce_events,

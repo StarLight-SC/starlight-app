@@ -40,6 +40,9 @@ export function App() {
   refineryOcrConfigRef.current = refineryOcrConfig;
   const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
+  const [ocrFilePreview, setOcrFilePreview] = useState("");
+  const [ocrFileName, setOcrFileName] = useState("");
+  const [ocrFileStatus, setOcrFileStatus] = useState("Selecciona una captura guardada para probar el OCR sin abrir Star Citizen.");
   const [gameWindowStatus, setGameWindowStatus] = useState("Buscando StarCitizen.exe…");
   const [refineryClock, setRefineryClock] = useState(Date.now());
   const [refineryActivity, setRefineryActivity] = useState<RefineryActivity | null>(() => {
@@ -405,6 +408,27 @@ export function App() {
     } catch (reason) { setGameWindowStatus("No se pudo detectar el juego: " + String(reason)); }
   }
 
+  async function testOcrImageFile() {
+    setError("");
+    setOcrFilePreview("");
+    const selected = await open({
+      multiple: false,
+      directory: false,
+      title: "Seleccionar captura de Star Citizen",
+      filters: [{ name: "Imágenes", extensions: ["png", "jpg", "jpeg"] }]
+    });
+    if (typeof selected !== "string") return;
+    setOcrFileName(selected.split(/[\\/]/).pop() ?? selected);
+    setOcrFileStatus("Procesando imagen con Windows OCR…");
+    try {
+      const text = await invoke<string>("recognize_refinery_image_file", { path: selected });
+      setOcrFilePreview(text);
+      setOcrFileStatus(text.trim() ? "Lectura completada. Este resultado es solo de diagnóstico; no crea actividades ni colas." : "OCR ejecutado, pero no se reconoció texto.");
+    } catch (reason) {
+      setOcrFileStatus("No se pudo procesar la imagen: " + String(reason));
+    }
+  }
+
   async function testRefineryOcr() {
     setError("");
     setRefineryOcrStatus("Realizando captura de prueba…");
@@ -537,6 +561,13 @@ export function App() {
         <div className="ocr-actions"><button className="secondary-action" onClick={testRefineryOcr}>PROBAR CAPTURA</button><button onClick={saveRefineryOcrConfig}>GUARDAR CONFIGURACIÓN</button></div>
         <p className="telemetry-status" role="status">{refineryOcrStatus}</p>
         {refineryOcrPreview && <pre className="refinery-ocr-preview">{refineryOcrPreview}</pre>}
+        <div className="ocr-file-test">
+          <h4>PRUEBA OCR CON UNA IMAGEN GUARDADA</h4>
+          <p>Permite probar el mismo reconocimiento de Windows OCR con capturas PNG o JPG, aunque Star Citizen esté cerrado. La prueba no crea órdenes ni modifica la actividad de refinado.</p>
+          <div className="ocr-actions"><button className="secondary-action" onClick={testOcrImageFile}>CARGAR IMAGEN Y LEER OCR…</button></div>
+          <p className="telemetry-status" role="status">{ocrFileName ? ocrFileName + " · " : ""}{ocrFileStatus}</p>
+          {ocrFilePreview && <pre className="refinery-ocr-preview">{ocrFilePreview}</pre>}
+        </div>
         {refineryActivity && <div className="refinery-ocr-summary"><strong>SESIÓN DETECTADA · {refineryActivity.queues.length} WORK ORDER</strong><span>{refineryActivity.queues.filter(queue => queue.status === "processing").length} en proceso · {refineryActivity.queues.filter(queue => queue.status === "finished").length} finalizadas</span>{refineryActivity.queues.slice(-3).map(queue => <small key={queue.id}>COLA {queue.workOrderNumber} · {queue.timerText} · {queue.materials.map(material => material.material).join(", ")}</small>)}</div>}
       </div>
       <div className="settings-section">

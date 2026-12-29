@@ -89,8 +89,8 @@ function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
       existing.quality = null;
       existing.yieldCscu = (existing.yieldCscu ?? 0) + producedCscu;
       existing.yieldScu = round2((existing.yieldScu ?? 0) + row.yieldScu!);
-      existing.toDoCscu = existing.toDoCscu === null || toDoCscu === null ? null : existing.toDoCscu + toDoCscu;
-      existing.doneCscu = existing.doneCscu === null || doneCscu === null ? null : existing.doneCscu + doneCscu;
+      existing.toDoCscu = typeof existing.toDoCscu !== "number" || toDoCscu === null ? null : existing.toDoCscu + toDoCscu;
+      existing.doneCscu = typeof existing.doneCscu !== "number" || doneCscu === null ? null : existing.doneCscu + doneCscu;
       existing.toDo = existing.toDoCscu === null ? null : round2(existing.toDoCscu / 100);
       existing.done = existing.doneCscu === null ? null : round2(existing.doneCscu / 100);
     }

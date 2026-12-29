@@ -1490,6 +1490,33 @@ mod tests {
     }
 
     #[test]
+    fn refinery_context_detector_ignores_normal_gameplay() {
+        assert!(!refinery_context_detected("Quantum drive engaged · speed 1200 m/s · target locked"));
+        assert!(!refinery_context_detected("Inventory · mission accepted · local chat"));
+        assert!(!refinery_context_detected("Materials found: Quantanium, Laranite"));
+    }
+
+    #[test]
+    fn refinery_context_detector_accepts_setup_and_active_panels() {
+        assert!(refinery_context_detected("SISTEMA DE REFINERÍA C47.02\nHUR-L2 ESTACIÓN FAITHFUL DREAM"));
+        assert!(refinery_context_detected("REFINERY SYSTEM · PROCESSING · TIME REMAINING 02:31"));
+        assert!(refinery_context_detected("PROCESSING · SELECTED MATERIALS · TIME REMAINING 02:31"));
+    }
+
+    #[test]
+    fn refinery_context_normalization_removes_spanish_accents() {
+        assert_eq!(refinery_context_normalize("SISTEMA DE REFINERÍA"), "sistemaderefineria");
+    }
+
+    #[test]
+    fn refinery_preview_base64_uses_standard_padding() {
+        assert_eq!(encode_base64(b""), "");
+        assert_eq!(encode_base64(b"f"), "Zg==");
+        assert_eq!(encode_base64(b"fo"), "Zm8=");
+        assert_eq!(encode_base64(b"foo"), "Zm9v");
+    }
+
+    #[test]
     fn starvein_frame_voting_prefers_repeated_ocr_reading() {
         let frames = vec![
             vec![(100.0, "Quantanium 575 SCU".to_string())],

@@ -55,7 +55,7 @@ describe("refinery OCR parser", () => {
       "ALUMINIO [FBR] 511 21",
       "CAPACIDAD DE REFINERIA",
       "TIEMPO RESTANTE 12m 10s"
-    ].join("\\n");
+    ].join("\n");
     const result = parseRefineryOcrText(capture);
     expect(result?.materials.map(row => row.material)).toEqual(["CORUNDUM", "ALUMINIO"]);
     expect(result?.materials[0].qualityBreakdown?.map(row => row.quality)).toEqual([504, 665, 886]);

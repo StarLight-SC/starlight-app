@@ -77,7 +77,7 @@ describe("refinery OCR text parser", () => {
       "PRODUCIR 3.16 CSCU",
       "PROCESANDO 02",
       "TIEMPO RESTANTE 17m 7s",
-    ].join("\\n");
+    ].join("\n");
     const result = parseRefineryOcrText(capture);
     expect(result).toMatchObject({ workOrderNumber: "1", processing: true, timerText: "17m 7s" });
     expect(result?.materials).toHaveLength(2);

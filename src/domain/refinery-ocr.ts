@@ -10,8 +10,12 @@ function parseTimer(text: string): string | null {
 }
 
 function parseWorkOrder(text: string): string | null {
-  const match = text.match(/(?:WORK\s*ORDER|ORDEN\s+DE(?:\s+TRABAJO)?(?:\s+(?:PROCESSING|PROCESANDO))?)(?:\s*[:#-]?\s*)(\d{1,3})(?!\d)/i);
-  return match?.[1] ?? null;
+  // Prefer the identifier attached to the live processing panel. The earlier
+  // setup panel can contain "ORDEN DE 0" and must not win the match.
+  const processing = text.match(/(?:PROCESSING|PROCESANDO)\s+(?:WORK\s*ORDER|ORDEN\s+DE(?:\s+TRABAJO)?)?\s*[:#-]?\s*(\d{1,3})(?!\d)/i);
+  if (processing) return processing[1];
+  const explicit = text.match(/(?:WORK\s*ORDER|ORDEN\s+DE(?:\s+TRABAJO)?)(?:\s*[:#-]?\s*)(\d{1,3})(?!\d)/i);
+  return explicit?.[1] ?? null;
 }
 
 function normalizeMaterial(value: string): string {
@@ -81,6 +85,15 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
         }
       }
     }
+    if (grouped.size === 0) {
+      // Compatibility fallback for OCR engines/tests that return one flattened line.
+      const materialSection = (joined.split(/\bMATERIALES?\s+SELECCIONADOS\b/i).slice(1).join(" ") || "")
+        .split(/\bPRECIO\s+TOTAL\b/i)[0] ?? "";
+      const flatRow = /((?:[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9 .()_-]{1,35}?(?:\s*\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\])?|MATERIAL\s+INERTE))\s+(\d{1,4})\s+(\d{1,4})\s+(\d{1,4})(?=\s|$)/gi;
+      for (const match of materialSection.matchAll(flatRow)) {
+        addRow(match[1].trim(), match.slice(2).map(Number));
+      }
+    }
   } else {
     const flatPattern = /([A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ0-9_-]{2,}\s*\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\])\s+(\d{1,4})\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)/gi;
     for (const match of joined.matchAll(flatPattern)) addRow(match[1], match.slice(2).map(Number));
@@ -112,7 +125,7 @@ export function parseRefineryOcrText(text: string): RefineryQueueObservation | n
   const methodMatch = joined.match(/(?:Intercambio de Ferron|Ferron Exchange)/i);
   const costMatch = joined.match(/(?:PRECIO\s+TOTAL|TOTAL\s+PRICE)\s*([\d.,]+)/i);
   const totalCostUec = costMatch ? Number(costMatch[1].replace(/\.(?=\d{3}(?:\D|$))/g, "").replace(",", ".")) : null;
-  const locationMatch = joined.match(/\b((?:HUR|ARC|CRU|MIC|PYR|MIC-L|MIC-R)[ -]?L?\d?\s+(?:ESTACI[ÓO]N|STATION)\s+[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ -]{2,40})/i);
+  const locationMatch = joined.match(/\b((?:HUR|ARC|CRU|MIC|PYR|MIC-L|MIC-R)[ -]?L?\d?\s+(?:ESTACI[ÓO]N|STATION)\s+[A-ZÁÉÍÓÚÜÑ][A-ZÁÉÍÓÚÜÑ -]{2,40}?)(?=\s+(?:M[ÓO]DULO|MODULE)\b|$)/i);
   const location = locationMatch?.[1]?.replace(/\s+/g, " ").trim() ?? null;
 
   if (isFinished) return { workOrderNumber, processing: false, timerText: null, location, materials: [] };

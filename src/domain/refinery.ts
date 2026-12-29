@@ -58,7 +58,6 @@ export interface RefineryQueue {
   durationSeconds: number;
   status: RefineryQueueStatus;
   materials: RefineryMaterialLine[];
-  rawOcrText?: string;
 }
 
 export interface RefineryActivity {
@@ -170,7 +169,6 @@ export function applyRefinerySnapshot(
       existing.timerUpdatedAt = observedAt;
       existing.durationSeconds = Math.max(existing.durationSeconds ?? remainingSeconds, remainingSeconds);
       existing.materials = copyMaterials(row.materials);
-      if (row.rawOcrText) existing.rawOcrText = row.rawOcrText;
       if (row.method?.trim()) existing.method = row.method.trim();
       if (row.location?.trim()) existing.location = row.location.trim();
       if (row.selectedShip?.trim()) existing.selectedShip = row.selectedShip.trim();

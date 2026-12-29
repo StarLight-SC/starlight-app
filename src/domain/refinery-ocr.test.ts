@@ -81,7 +81,7 @@ describe("refinery OCR text parser", () => {
     const result = parseRefineryOcrText(capture);
     expect(result).toMatchObject({ workOrderNumber: "1", processing: true, timerText: "17m 7s" });
     expect(result?.materials).toHaveLength(2);
-    expect(result?.materials[0]).toMatchObject({ material: "LARANITE", quality: 510, yieldScu: 22, toDo: 23, done: 0 });
+    expect(result?.materials[0]).toMatchObject({ material: "LARANITE", quality: 510, yieldScu: 0.22, toDo: 0.23, done: 0 });
     expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO", quality: null, yieldScu: 2.36, toDo: 2.36, done: 0.02, yieldCscu: 236, toDoCscu: 236, doneCscu: 2 });
     expect(result?.materials[1].qualityBreakdown?.map(row => row.quality)).toEqual([363, 530]);
   });
@@ -90,7 +90,7 @@ describe("refinery OCR text parser", () => {
     const result = parseRefineryOcrText(englishProcessing);
     expect(result).toMatchObject({ workOrderNumber: "1", processing: true, timerText: "53m 35s" });
     expect(result?.materials).toHaveLength(2);
-    expect(result?.materials[1]).toMatchObject({ material: "SAVRILIUM", quality: null, yieldScu: 337, toDo: 339, done: 0 });
+    expect(result?.materials[1]).toMatchObject({ material: "SAVRILIUM", quality: null, yieldScu: 3.37, toDo: 3.39, done: 0 });
     expect(result?.materials[1].qualityBreakdown).toHaveLength(2);
   });
 

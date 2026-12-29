@@ -33,8 +33,8 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
     // The game's input amount uses 10 cSCU per SCU; produced yield uses 100 cSCU per SCU.
     if (values.length === 3) {
       const [quality, quantityCscu, producedCscu] = values;
-      const quantityScu = quantityCscu / 10;
-      const yieldScu = producedCscu / 100;
+      const quantityScu = Math.round((quantityCscu / 10) * 100) / 100;
+      const yieldScu = Math.round((producedCscu / 100) * 100) / 100;
       const row = { quality, quantityCscu, quantityScu, yieldScu, toDo: null, done: null, yieldCscu: producedCscu };
       if (existing) {
         existing.qualityBreakdown = [...(existing.qualityBreakdown ?? [{ quality: existing.quality, quantityCscu: existing.quantityCscu, quantityScu: existing.quantityScu, yieldScu: existing.yieldScu, toDo: existing.toDo, done: existing.done, yieldCscu: existing.yieldCscu }]), row];
@@ -53,9 +53,9 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
       const [quality, yieldCscu, toDoCscu, doneCscu] = values;
       // The confirmed processing panel reports these amounts in centi-SCU.
       // Keep source integers but expose normalized SCU to the activity/sale matcher.
-      const yieldScu = yieldCscu / 100;
-      const toDo = toDoCscu / 100;
-      const done = doneCscu / 100;
+      const yieldScu = Math.round((yieldCscu / 100) * 100) / 100;
+      const toDo = Math.round((toDoCscu / 100) * 100) / 100;
+      const done = Math.round((doneCscu / 100) * 100) / 100;
       const row = { quality, yieldScu, toDo, done, yieldCscu, toDoCscu, doneCscu };
       if (existing) {
         existing.qualityBreakdown = [...(existing.qualityBreakdown ?? [{ quality: existing.quality, yieldScu: existing.yieldScu, toDo: existing.toDo, done: existing.done, yieldCscu: existing.yieldCscu, toDoCscu: existing.toDoCscu, doneCscu: existing.doneCscu }]), row];

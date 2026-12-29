@@ -684,6 +684,11 @@ fn telemetry_loop(app: tauri::AppHandle, location_cache: Arc<Mutex<Option<Cached
                     let frame = receiver.borrow_and_update().clone();
                     let state = frame.clone().and_then(|frame| frame.actor).and_then(|actor| actor.state);
                     let balance = state.as_ref().map(|state| state.uec_balance);
+                    if state.is_some() {
+                        let _ = app.emit("telemetry-status", "Conexión establecida con Star Citizen");
+                    } else {
+                        let _ = app.emit("telemetry-status", "Esperando conexión con Star Citizen…");
+                    }
                     if let Ok(mut cached) = location_cache.lock() {
                         *cached = balance.map(|balance| {
                             let hierarchy = state.as_ref()
@@ -700,7 +705,6 @@ fn telemetry_loop(app: tauri::AppHandle, location_cache: Arc<Mutex<Option<Cached
                         if last_balance != Some(value) {
                             last_balance = Some(value);
                             let _ = app.emit("telemetry-balance", value);
-                            let _ = app.emit("telemetry-status", "Telemetría conectada");
                         }
                     }
                 }

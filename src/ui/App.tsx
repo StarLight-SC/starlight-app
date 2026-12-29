@@ -529,7 +529,7 @@ export function App() {
         <h3>TELEMETRÍA DE STAR CITIZEN</h3>
         <p>Activa Game Telemetry en Opciones → Comms, FOIP, VR & Head Tracking y pega aquí la contraseña que muestra el juego. No actives Game Telemetry Actions.</p>
         <div className="pathbar"><input aria-label="Contraseña de telemetría" type="password" autoComplete="off" value={telemetryPassphrase} onChange={event => setTelemetryPassphrase(event.target.value)} placeholder="Contraseña de Game Telemetry"/><button onClick={saveTelemetry}>Guardar contraseña</button></div>
-        <p className="telemetry-status">{telemetryMessage}{balance !== null ? ` · Saldo: ${format(balance)} UEC` : ""}</p>
+        <p className={`telemetry-connection-status ${telemetryMessage.toLowerCase().includes("conectada") ? "is-connected" : "is-waiting"}`} role="status"><span className="telemetry-connection-dot" />{telemetryMessage}{balance !== null ? ` · Saldo: ${format(balance)} UEC` : ""}</p>
       </div>
       <div className="settings-section companion-settings">
         <h3>INTEGRACIÓN CON STARLIGHT CORPORATION</h3>

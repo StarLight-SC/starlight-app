@@ -327,3 +327,11 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .settings-grid .refinery-ocr-summary{margin-top:10px;padding:10px;border:1px solid #3c3328;border-radius:7px;background:#0d0e10}
 @media(max-width:850px){.settings-grid{grid-template-columns:1fr}.settings-section-wide{grid-column:auto}}
 @media(max-width:560px){.settings-only{padding:16px 13px}.ocr-controls-grid{grid-template-columns:1fr}.ocr-actions{flex-wrap:wrap}.settings-grid .pathbar{flex-direction:column;align-items:stretch}.settings-grid .pathbar button{width:100%}}
+
+
+/* Estado de conexión de Game Telemetry */
+.telemetry-connection-status{display:flex;align-items:center;gap:8px;margin:9px 0 0!important;font-size:11px;font-weight:650;line-height:1.45}
+.telemetry-connection-status.is-waiting{color:#e6ad58!important}
+.telemetry-connection-status.is-connected{color:#59d6a6!important}
+.telemetry-connection-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#df963b;box-shadow:0 0 7px #df963b66}
+.telemetry-connection-status.is-connected .telemetry-connection-dot{background:#45d59a;box-shadow:0 0 8px #45d59a99}

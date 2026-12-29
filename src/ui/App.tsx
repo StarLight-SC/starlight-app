@@ -42,7 +42,6 @@ export function App() {
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
   const [gameWindowStatus, setGameWindowStatus] = useState("Buscando StarCitizen.exe…");
   const [refineryClock, setRefineryClock] = useState(Date.now());
-  const [demoStartedAt] = useState(() => Date.now());
   const [refineryActivity, setRefineryActivity] = useState<RefineryActivity | null>(() => {
     try { return JSON.parse(localStorage.getItem("starlight.refineryActivity") ?? "null") as RefineryActivity | null; }
     catch { return null; }
@@ -576,40 +575,35 @@ export function App() {
       {section === "dashboard" && <section className="intro"><span className="eyebrow">CENTRO DE ACTIVIDAD</span><h2>Actividad reciente</h2><p>Todas las transacciones detectadas en Game.log. Clasifica cada registro desde el desplegable solo si quieres compartirlo en una actividad.</p></section>}
       {section !== "dashboard" && <section className="intro section-intro"><span className="eyebrow">ACTIVIDAD CLASIFICADA</span><h2>{navItems.find(item => item.value === section)?.label}</h2><p>Registros asignados a esta actividad.</p></section>}
       {section === "mineria_espacial" && <section className="panel refinery-activity-panel">
-        <div className="panel-heading"><div><h3>ACTIVIDAD DE REFINADO</h3><p>{refineryActivity ? `${refineryActivity.queues.length} colas · sesión ${refineryActivity.status === "closed" ? "cerrada" : "abierta"}` : "Vista de ejemplo basada en la lectura OCR"}</p></div><span className="refinery-session-state">{refineryActivity?.status === "closed" ? "SESIÓN FINALIZADA" : "SESIÓN EN CURSO"}</span></div>
+        <div className="panel-heading"><div><h3>ACTIVIDAD DE REFINADO</h3><p>{refineryActivity ? `${refineryActivity.queues.length} colas · sesión ${refineryActivity.status === "closed" ? "cerrada" : "abierta"}` : "Vista de referencia basada en la captura facilitada"}</p></div><span className="refinery-session-state">{refineryActivity?.status === "closed" ? "SESIÓN FINALIZADA" : "SESIÓN EN CURSO"}</span></div>
         {refineryActivity?.queues.map(queue => {
           const remaining = getRefineryRemainingSeconds(queue, refineryClock);
           const expired = queue.status === "processing" && remaining <= 0;
-          const duration = Math.max(1, queue.durationSeconds || queue.remainingSeconds || 1);
-          const progress = queue.status === "finished" ? 100 : Math.min(100, Math.max(0, ((duration - remaining) / duration) * 100));
           return <article className="refinery-queue-record" key={queue.id}>
-            <div className="refinery-queue-heading"><strong>COLA {queue.workOrderNumber}</strong><span className={queue.status === "finished" ? "queue-state is-finished" : expired || queue.status === "awaiting_collection" ? "queue-state is-expired" : "queue-state is-processing"}>{queue.status === "finished" ? "RECOGIDA CONFIRMADA" : expired || queue.status === "awaiting_collection" ? "TIEMPO AGOTADO · PENDIENTE DE RECOGIDA" : "PROCESANDO"}</span></div>
+            <div className="refinery-queue-heading"><strong>ORDEN {queue.workOrderNumber}</strong><span className={queue.status === "finished" ? "queue-state is-finished" : expired || queue.status === "awaiting_collection" ? "queue-state is-expired" : "queue-state is-processing"}>{queue.status === "finished" ? "RECOGIDA CONFIRMADA" : expired || queue.status === "awaiting_collection" ? "TIEMPO AGOTADO · PENDIENTE DE RECOGIDA" : "PROCESANDO"}</span></div>
             <div className="refinery-countdown-row"><strong>{queue.status === "finished" ? "COMPLETADA" : expired || queue.status === "awaiting_collection" ? "00:00" : formatRefineryCountdown(remaining)}</strong><span>{queue.status === "finished" ? "Orden recogida" : expired || queue.status === "awaiting_collection" ? "Esperando recogida en el juego" : "TIEMPO RESTANTE"}</span></div>
-            <div className="refinery-progress-track" role="progressbar" aria-label={`Progreso de cola ${queue.workOrderNumber}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}><span style={{ width: progress + "%" }} /></div>
-            <div className="refinery-queue-meta"><span>{queue.location || "Ubicación no reconocida"}</span><span>{queue.method || "Método no reconocido"}</span><span>Inicio: {formatTimestamp(queue.startedAt)}</span></div>
-            <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>PRODUCCIÓN</span><span>PENDIENTE</span><span>HECHO</span></div>
-              {queue.materials.map((material,index) => <div className="refinery-material-row" key={material.material + index}><strong>{material.material}</strong><span>{(material.qualityBreakdown ?? [{quality:material.quality,yieldScu:material.yieldScu,toDo:material.toDo,done:material.done}]).map(row => row.quality ?? "—").join(" / ")}</span><span>{format(material.yieldScu)} SCU</span><span>{format(material.toDo)}</span><span>{format(material.done)}</span></div>)}
+            <div className="refinery-queue-meta"><span>{queue.method || "Método no reconocido"}</span><span>{queue.location || "Ubicación no reconocida"}</span><span>Inicio: {formatTimestamp(queue.startedAt)}</span></div>
+            <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>CANTIDAD (SCU)</span><span>REFINAR</span></div>
+              {queue.materials.map((material,index) => {
+                const breakdown = material.qualityBreakdown ?? [{quality:material.quality,quantityCscu:material.quantityCscu}];
+                const quantityCscu = material.quantityCscu ?? material.toDo ?? 0;
+                return <div className="refinery-material-row" key={material.material + index}><strong>{material.material}</strong><span>{breakdown.map(row => row.quality ?? "—").join(" / ")}</span><span>{Math.round(quantityCscu / 100)}</span><span><i className="refinery-toggle-indicator" aria-label="Refinado seleccionado" /></span></div>;
+              })}
             </div>
           </article>;
         })}
-        {!refineryActivity && (() => {
-          const elapsed = Math.max(0, Math.floor((refineryClock - demoStartedAt) / 1000));
-          const duration = 30 * 60;
-          const remaining = Math.max(0, 16 * 60 + 51 - elapsed);
-          const progress = Math.min(100, Math.max(0, ((duration - remaining) / duration) * 100));
-          const expired = remaining === 0;
-          return <article className="refinery-queue-record refinery-queue-demo">
-            <div className="refinery-queue-heading"><strong>COLA 1 · WORK ORDER 1</strong><span className={expired ? "queue-state is-expired" : "queue-state is-processing"}>{expired ? "TIEMPO AGOTADO · PENDIENTE DE RECOGIDA" : "PROCESANDO"}</span></div>
-            <div className="refinery-countdown-row"><strong>{formatRefineryCountdown(remaining)}</strong><span>TIEMPO RESTANTE</span><small>{Math.round(progress)}% · progreso visual de ejemplo</small></div>
-            <div className="refinery-progress-track" role="progressbar" aria-label="Progreso de la muestra OCR" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}><span style={{ width: progress + "%" }} /></div>
-            <div className="refinery-queue-meta"><span>HUR-L2 · ESTACIÓN FAITHFUL DREAM</span><span>Método no reconocido por OCR</span><span>Lectura OCR de ejemplo</span></div>
-            <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>PRODUCCIÓN</span><span>PENDIENTE</span><span>HECHO</span></div>
-              <div className="refinery-material-row"><strong>LARANITE</strong><span>FBR · 510</span><span>22 SCU</span><span>23</span><span>0</span></div>
-              <div className="refinery-material-row"><strong>TUNGSTENO</strong><span>FBR · 363 / 530</span><span>236 SCU</span><span>236</span><span>2</span></div>
-            </div>
-            <p className="refinery-demo-note">Muestra visual construida con la lectura OCR facilitada. La barra usa una duración ilustrativa de 30 minutos; el tiempo restante inicial (16:51), la ubicación y los materiales proceden de la captura. No crea ni guarda una actividad real.</p>
-          </article>;
-        })()}
+        {!refineryActivity && <article className="refinery-queue-record refinery-queue-demo">
+          <div className="refinery-queue-heading"><strong>ORDEN 03</strong><span className="queue-state is-processing">PROCESANDO</span></div>
+          <div className="refinery-method-card"><span>MÉTODO DE REFINADO</span><strong>Intercambio de Ferron</strong><small>RENDIMIENTO ALTO // COSTE MODERADO // MUY LENTO</small></div>
+          <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>CANTIDAD (SCU)</span><span>REFINAR</span></div>
+            <div className="refinery-material-row"><strong>LARANITE (C.)</strong><span>510</span><span>1</span><span><i className="refinery-toggle-indicator" aria-label="Refinado seleccionado" /></span></div>
+            <div className="refinery-material-row"><strong>TUNGSTENO (M.)</strong><span>363 / 530</span><span>5</span><span><i className="refinery-toggle-indicator" aria-label="Refinado seleccionado" /></span></div>
+            <div className="refinery-material-row"><strong>MATERIAL INERTE</strong><span>0</span><span>2</span><span><i className="refinery-toggle-indicator is-off" aria-label="No seleccionado para refinar" /></span></div>
+          </div>
+          <div className="refinery-total-cost"><span>PRECIO TOTAL</span><strong>162,00 <small>UEC</small></strong></div>
+          <div className="refinery-timer-strip"><span>// PROCESANDO</span><strong>17m 20s</strong></div>
+          <p className="refinery-demo-note">Vista de referencia de la captura compartida. Las cantidades se convierten de cSCU a SCU y se redondean al entero más cercano. No es una actividad real ni se guarda o exporta.</p>
+        </article>}
       </section>}
 
       <section className="panel activity-panel">

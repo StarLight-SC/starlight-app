@@ -33,6 +33,18 @@ describe("refinery OCR text parser", () => {
     expect(result?.materials[1].qualityBreakdown).toHaveLength(2);
   });
 
+  it("parses the refinery selection screen in cSCU and groups repeated materials", () => {
+    const capture = "SELECCION DE PROCESAMIENTO RENDIMIENTO Y COSTOS Intercambio de Ferron RENDIMIENTO ALTO COSTE MODERADO MUY LENTO MATERIALES SELECCIONADOS CALIDAD CANTIDAD PRODUC REFINA LARANITE (C.) [FBR] 510 50 22 TUNGSTENO (M.) [FBR] 363 423 190 TUNGSTENO (M.) [FBR] 530 103 46 MATERIAL INERTE 0 238 0 PRECIO TOTAL 162.00 UEC PROCESANDO 03 TIEMPO DE 17m 20s";
+    const result = parseRefineryOcrText(capture);
+    expect(result).toMatchObject({ workOrderNumber: "3", processing: true, timerText: "17m 20s", method: "Intercambio de Ferron", totalCostUec: 162 });
+    expect(result?.materials).toHaveLength(3);
+    expect(result?.materials[0]).toMatchObject({ material: "LARANITE (C.)", quantityCscu: 50 });
+    expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO (M.)", quantityCscu: 526, quality: null });
+    expect(result?.materials[1].qualityBreakdown?.map(row => row.quality)).toEqual([363, 530]);
+    expect(Math.round((result?.materials[1].quantityCscu ?? 0) / 100)).toBe(5);
+    expect(result?.materials[2]).toMatchObject({ material: "MATERIAL INERTE", quantityCscu: 238 });
+  });
+
   it("recognizes a completed Spanish work order as a terminal observation", () => {
     expect(parseRefineryOcrText("CENTRO DE REFINAMIENTO TERMINADO ORDEN DE 1 ORDEN DE TRABAJO COMPLETADA")).toMatchObject({
       workOrderNumber: "1", processing: false, materials: []

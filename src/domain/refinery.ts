@@ -5,14 +5,16 @@ export interface RefineryMaterialLine {
   material: string;
   /** Displayed material quality. */
   quality: number | null;
-  /** Expected refined yield shown in the YIELD column (SCU). */
+  /** Original amount read from the refinery UI, in cSCU. */
+  quantityCscu?: number | null;
+  /** Expected refined yield retained for legacy OCR layouts. */
   yieldScu: number | null;
   /** Remaining amount shown in TO DO. */
   toDo: number | null;
   /** Completed amount shown in DONE. */
   done: number | null;
   /** Separate refinery rows for the same material, split by quality. */
-  qualityBreakdown?: Array<{ quality: number | null; yieldScu: number | null; toDo: number | null; done: number | null }>;
+  qualityBreakdown?: Array<{ quality: number | null; quantityCscu?: number | null; yieldScu: number | null; toDo: number | null; done: number | null }>;
 }
 
 export interface RefineryQueueObservation {

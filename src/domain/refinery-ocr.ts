@@ -40,8 +40,8 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
         existing.qualityBreakdown = [...(existing.qualityBreakdown ?? [{ quality: existing.quality, quantityCscu: existing.quantityCscu, quantityScu: existing.quantityScu, yieldScu: existing.yieldScu, toDo: existing.toDo, done: existing.done, yieldCscu: existing.yieldCscu }]), row];
         existing.quality = null;
         existing.quantityCscu = (existing.quantityCscu ?? 0) + quantityCscu;
-        existing.quantityScu = (existing.quantityScu ?? 0) + quantityScu;
-        existing.yieldScu = (existing.yieldScu ?? 0) + yieldScu;
+        existing.quantityScu = Math.round(((existing.quantityScu ?? 0) + quantityScu) * 100) / 100;
+        existing.yieldScu = Math.round(((existing.yieldScu ?? 0) + yieldScu) * 100) / 100;
         existing.yieldCscu = (existing.yieldCscu ?? 0) + producedCscu;
       } else {
         grouped.set(key, { material, quality, quantityCscu, quantityScu, yieldScu, toDo: null, done: null, yieldCscu: producedCscu });
@@ -61,8 +61,8 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
         existing.qualityBreakdown = [...(existing.qualityBreakdown ?? [{ quality: existing.quality, yieldScu: existing.yieldScu, toDo: existing.toDo, done: existing.done, yieldCscu: existing.yieldCscu, toDoCscu: existing.toDoCscu, doneCscu: existing.doneCscu }]), row];
         existing.quality = null;
         existing.yieldScu = (existing.yieldScu ?? 0) + yieldScu;
-        existing.toDo = (existing.toDo ?? 0) + toDo;
-        existing.done = (existing.done ?? 0) + done;
+        existing.toDo = Math.round(((existing.toDo ?? 0) + toDo) * 100) / 100;
+        existing.done = Math.round(((existing.done ?? 0) + done) * 100) / 100;
         existing.yieldCscu = (existing.yieldCscu ?? 0) + yieldCscu;
         existing.toDoCscu = (existing.toDoCscu ?? 0) + toDoCscu;
         existing.doneCscu = (existing.doneCscu ?? 0) + doneCscu;

@@ -351,9 +351,9 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .queue-state.is-processing{color:#e5ad60}.queue-state.is-finished{color:#69d5a5}
 .refinery-queue-meta{display:flex;flex-wrap:wrap;gap:8px 18px;margin:8px 0;color:#9da5ad;font-size:11px}
 .refinery-material-table{display:grid;gap:0;overflow-x:auto}
-.refinery-material-row{display:grid;grid-template-columns:minmax(150px,1.5fr) repeat(4,minmax(80px,1fr));gap:10px;align-items:center;padding:8px 6px;border-top:1px solid #292725;font-size:11px;white-space:nowrap}
+.refinery-material-row{display:grid;grid-template-columns:minmax(150px,1.5fr) repeat(3,minmax(80px,1fr));gap:10px;align-items:center;padding:8px 6px;border-top:1px solid #292725;font-size:11px;white-space:nowrap}
 .refinery-material-header{color:#d99a54;font-size:9px;font-weight:700;letter-spacing:.6px}
-@media(max-width:700px){.refinery-material-row{grid-template-columns:minmax(130px,1.3fr) repeat(4,minmax(68px,1fr));gap:6px}}
+@media(max-width:700px){.refinery-material-row{grid-template-columns:minmax(130px,1.3fr) repeat(3,minmax(68px,1fr));gap:6px}}
 
 
 /* Temporizador de colas de refinería */

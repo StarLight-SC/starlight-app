@@ -180,6 +180,5 @@ export function parseRefineryOcrText(text: string): RefineryQueueObservation | n
     location, selectedShip: extractSelectedShip(lines),
     materials: selectedMaterials,
     totalCostUec: Number.isFinite(totalCostUec) ? totalCostUec : null,
-    rawOcrText: text
   };
 }

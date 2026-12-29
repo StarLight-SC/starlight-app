@@ -1,4 +1,4 @@
-export type RefineryQueueStatus = "processing" | "finished";
+export type RefineryQueueStatus = "processing" | "awaiting_collection" | "finished";
 
 export interface RefineryMaterialLine {
   /** Material name as recognized from the in-game Work Order. */
@@ -41,6 +41,10 @@ export interface RefineryQueue {
   finishedAt: string | null;
   timerText: string;
   remainingSeconds: number;
+  /** Wall-clock anchor for the persisted countdown. */
+  timerUpdatedAt: string;
+  /** Original duration used to calculate progress. */
+  durationSeconds: number;
   status: RefineryQueueStatus;
   materials: RefineryMaterialLine[];
 }
@@ -149,6 +153,8 @@ export function applyRefinerySnapshot(
     if (existing) {
       existing.timerText = row.timerText!.trim();
       existing.remainingSeconds = remainingSeconds;
+      existing.timerUpdatedAt = observedAt;
+      existing.durationSeconds = Math.max(existing.durationSeconds ?? remainingSeconds, remainingSeconds);
       existing.materials = copyMaterials(row.materials);
       if (row.method?.trim()) existing.method = row.method.trim();
       if (row.location?.trim()) existing.location = row.location.trim();
@@ -166,6 +172,8 @@ export function applyRefinerySnapshot(
       finishedAt: null,
       timerText: row.timerText!.trim(),
       remainingSeconds,
+      timerUpdatedAt: observedAt,
+      durationSeconds: remainingSeconds,
       status: "processing",
       materials: copyMaterials(row.materials),
     };
@@ -186,6 +194,13 @@ export function applyRefinerySnapshot(
 
   activity.updatedAt = observedAt;
   return activity;
+}
+
+export function getRefineryRemainingSeconds(queue: RefineryQueue, now = Date.now()): number {
+  if (queue.status !== "processing") return 0;
+  const anchor = Date.parse(queue.timerUpdatedAt || queue.startedAt);
+  const elapsed = Number.isFinite(anchor) ? Math.max(0, Math.floor((now - anchor) / 1000)) : 0;
+  return Math.max(0, queue.remainingSeconds - elapsed);
 }
 
 export function closeRefineryActivity(

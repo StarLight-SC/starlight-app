@@ -5,7 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { register, unregister } from "@tauri-apps/plugin-global-shortcut";
 import { parseCommerceLine, ACTIVITY_CATEGORIES, type ActivityCategory, type CommerceEvent } from "../domain/commerce";
 import { UpdateNotice } from "./UpdateNotice";
-import { applyRefinerySnapshot, type RefineryActivity } from "../domain/refinery";
+import { applyRefinerySnapshot, getRefineryRemainingSeconds, type RefineryActivity, type RefineryQueue } from "../domain/refinery";
 import { parseRefineryOcrText } from "../domain/refinery-ocr";
 
 type LogLinePayload = { line: string; line_number: number };
@@ -20,6 +20,14 @@ const HISTORY_KEY = "starlight.commerceHistory";
 const IMPORTED_EVENTS_KEY = "starlight.importedCommerceEvents";
 const CATEGORIES = ACTIVITY_CATEGORIES.filter(item => item.value !== "sin_clasificar");
 
+function formatRefineryCountdown(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainder = seconds % 60;
+  return hours > 0 ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}` : `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+}
+
 export function App() {
   const [section, setSection] = useState<Section>("dashboard");
   const [logPath, setLogPath] = useState(DEFAULT_LOG_PATH);
@@ -33,6 +41,8 @@ export function App() {
   const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
   const [gameWindowStatus, setGameWindowStatus] = useState("Buscando StarCitizen.exe…");
+  const [refineryClock, setRefineryClock] = useState(Date.now());
+  const [showRefineryTimerTest, setShowRefineryTimerTest] = useState(false);
   const [refineryActivity, setRefineryActivity] = useState<RefineryActivity | null>(() => {
     try { return JSON.parse(localStorage.getItem("starlight.refineryActivity") ?? "null") as RefineryActivity | null; }
     catch { return null; }
@@ -73,6 +83,10 @@ export function App() {
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(events)); }, [events]);
   useEffect(() => { localStorage.setItem(IMPORTED_EVENTS_KEY, JSON.stringify(importedEventIds)); }, [importedEventIds]);
   useEffect(() => { localStorage.setItem("starlight.refineryActivity", JSON.stringify(refineryActivity)); }, [refineryActivity]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setRefineryClock(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, []);
   useEffect(() => {
     if (!importFeedback) return;
     const timeout = window.setTimeout(() => setImportFeedback(null), 6000);
@@ -561,18 +575,36 @@ export function App() {
       </section>
       {section === "dashboard" && <section className="intro"><span className="eyebrow">CENTRO DE ACTIVIDAD</span><h2>Actividad reciente</h2><p>Todas las transacciones detectadas en Game.log. Clasifica cada registro desde el desplegable solo si quieres compartirlo en una actividad.</p></section>}
       {section !== "dashboard" && <section className="intro section-intro"><span className="eyebrow">ACTIVIDAD CLASIFICADA</span><h2>{navItems.find(item => item.value === section)?.label}</h2><p>Registros asignados a esta actividad.</p></section>}
-      {section === "mineria_espacial" && refineryActivity && <section className="panel refinery-activity-panel">
-        <div className="panel-heading"><div><h3>ACTIVIDAD DE REFINADO</h3><p>{refineryActivity.queues.length} colas · sesión {refineryActivity.status === "open" ? "abierta" : "cerrada"}</p></div><span className="refinery-session-state">{refineryActivity.status === "open" ? "SESIÓN EN CURSO" : "SESIÓN FINALIZADA"}</span></div>
-        {refineryActivity.queues.map(queue => <article className="refinery-queue-record" key={queue.id}>
-          <div className="refinery-queue-heading"><strong>COLA {queue.workOrderNumber}</strong><span className={queue.status === "processing" ? "queue-state is-processing" : "queue-state is-finished"}>{queue.status === "processing" ? "PROCESANDO" : "TERMINADA"}</span></div>
-          <div className="refinery-queue-meta"><span>{queue.location || "Ubicación no reconocida"}</span><span>{queue.method || "Método no reconocido"}</span><span>{queue.status === "processing" ? "Restante: " + queue.timerText : "Finalizada: " + formatTimestamp(queue.finishedAt)}</span></div>
-          <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>PRODUCCIÓN</span><span>PENDIENTE</span><span>HECHO</span></div>
-            {queue.materials.map((material,index) => <div className="refinery-material-row" key={material.material + index}><strong>{material.material}</strong><span>{(material.qualityBreakdown ?? [{quality:material.quality,yieldScu:material.yieldScu,toDo:material.toDo,done:material.done}]).map(row => row.quality ?? "—").join(" / ")}</span><span>{format(material.yieldScu)} SCU</span><span>{format(material.toDo)}</span><span>{format(material.done)}</span></div>)}
-          </div>
-        </article>)}
+      {section === "mineria_espacial" && (refineryActivity || showRefineryTimerTest) && <section className="panel refinery-activity-panel">
+        <div className="panel-heading"><div><h3>ACTIVIDAD DE REFINADO</h3><p>{refineryActivity?.queues.length ?? 0} colas · sesión {refineryActivity?.status === "closed" ? "cerrada" : "abierta"}</p></div><div className="refinery-panel-actions"><span className="refinery-session-state">{refineryActivity?.status === "closed" ? "SESIÓN FINALIZADA" : "SESIÓN EN CURSO"}</span><button type="button" className="refinery-test-button" onClick={() => setShowRefineryTimerTest(value => !value)}>{showRefineryTimerTest ? "OCULTAR PRUEBA" : "PROBAR TEMPORIZADOR"}</button></div></div>
+        {refineryActivity?.queues.map(queue => {
+          const remaining = getRefineryRemainingSeconds(queue, refineryClock);
+          const expired = queue.status === "processing" && remaining <= 0;
+          const duration = Math.max(1, queue.durationSeconds || queue.remainingSeconds || 1);
+          const progress = queue.status === "finished" ? 100 : Math.min(100, Math.max(0, ((duration - remaining) / duration) * 100));
+          return <article className="refinery-queue-record" key={queue.id}>
+            <div className="refinery-queue-heading"><strong>COLA {queue.workOrderNumber}</strong><span className={queue.status === "finished" ? "queue-state is-finished" : expired || queue.status === "awaiting_collection" ? "queue-state is-expired" : "queue-state is-processing"}>{queue.status === "finished" ? "RECOGIDA CONFIRMADA" : expired || queue.status === "awaiting_collection" ? "TIEMPO AGOTADO · PENDIENTE DE RECOGIDA" : "PROCESANDO"}</span></div>
+            <div className="refinery-countdown-row"><strong>{queue.status === "finished" ? "COMPLETADA" : expired || queue.status === "awaiting_collection" ? "00:00" : formatRefineryCountdown(remaining)}</strong><span>{queue.status === "finished" ? "Orden recogida" : expired || queue.status === "awaiting_collection" ? "Esperando recogida en el juego" : "TIEMPO RESTANTE"}</span></div>
+            <div className="refinery-progress-track" role="progressbar" aria-label={`Progreso de cola ${queue.workOrderNumber}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}><span style={{ width: progress + "%" }} /></div>
+            <div className="refinery-queue-meta"><span>{queue.location || "Ubicación no reconocida"}</span><span>{queue.method || "Método no reconocido"}</span><span>Inicio: {formatTimestamp(queue.startedAt)}</span></div>
+            <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>PRODUCCIÓN</span><span>PENDIENTE</span><span>HECHO</span></div>
+              {queue.materials.map((material,index) => <div className="refinery-material-row" key={material.material + index}><strong>{material.material}</strong><span>{(material.qualityBreakdown ?? [{quality:material.quality,yieldScu:material.yieldScu,toDo:material.toDo,done:material.done}]).map(row => row.quality ?? "—").join(" / ")}</span><span>{format(material.yieldScu)} SCU</span><span>{format(material.toDo)}</span><span>{format(material.done)}</span></div>)}
+            </div>
+          </article>;
+        })}
+        {showRefineryTimerTest && (() => {
+          const demoDuration = 90;
+          const demoRemaining = Math.max(0, demoDuration - (Math.floor(refineryClock / 1000) % 120));
+          const demoProgress = Math.min(100, (demoDuration - demoRemaining) / demoDuration * 100);
+          const demoExpired = demoRemaining === 0;
+          return <article className="refinery-queue-record refinery-queue-demo">
+            <div className="refinery-queue-heading"><strong>VISTA DE PRUEBA · NO SE GUARDA</strong><span className={demoExpired ? "queue-state is-expired" : "queue-state is-processing"}>{demoExpired ? "TIEMPO AGOTADO · PENDIENTE DE RECOGIDA" : "PROCESANDO · SIMULACIÓN"}</span></div>
+            <div className="refinery-countdown-row"><strong>{formatRefineryCountdown(demoRemaining)}</strong><span>Temporizador simulado · 90 segundos</span></div>
+            <div className="refinery-progress-track" role="progressbar" aria-label="Progreso de prueba" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(demoProgress)}><span style={{ width: demoProgress + "%" }} /></div>
+            <p className="refinery-demo-note">Esta vista es únicamente visual. No crea una cola real, no modifica el historial y no se envía a la web.</p>
+          </article>;
+        })()}
       </section>}
-
-      <section className="panel activity-panel">
         <div className="panel-heading">
           <div><h3>{section === "dashboard" ? "TRANSACCIONES DETECTADAS" : "REGISTROS DE ACTIVIDAD"}</h3><p>Historial local · últimos 7 días</p>
 

@@ -145,6 +145,37 @@ fn find_star_citizen_window() -> Result<windows_capture::window::Window, String>
 }
 
 #[cfg(target_os = "windows")]
+fn refinery_ocr_quality(text: &str) -> usize {
+    let lower = text.to_ascii_lowercase();
+    let keywords = ["processing", "procesando", "work order", "orden", "time remaining", "tiempo", "material", "calidad", "quality", "yield", "produc", "cscu", "scu", "precio total"];
+    let keyword_score = keywords.iter().filter(|word| lower.contains(**word)).count() * 80;
+    let useful_chars = text.chars().filter(|character| character.is_alphanumeric()).count();
+    let numeric_groups = text.split_whitespace().filter(|part| part.chars().any(|c| c.is_ascii_digit())).count() * 3;
+    keyword_score + useful_chars + numeric_groups
+}
+
+#[cfg(target_os = "windows")]
+fn recognize_refinery_image(
+    image: &image::DynamicImage,
+    engine: &windows::Media::Ocr::OcrEngine,
+) -> Result<String, String> {
+    use windows::{Graphics::Imaging::BitmapDecoder, Storage::Streams::{DataWriter, InMemoryRandomAccessStream}};
+    let mut png = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut png, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    let stream = InMemoryRandomAccessStream::new().map_err(|e| e.to_string())?;
+    let writer = DataWriter::CreateDataWriter(&stream).map_err(|e| e.to_string())?;
+    writer.WriteBytes(png.get_ref()).map_err(|e| e.to_string())?;
+    writer.StoreAsync().map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
+    writer.FlushAsync().map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
+    writer.DetachStream().map_err(|e| e.to_string())?;
+    stream.Seek(0).map_err(|e| e.to_string())?;
+    let decoder = BitmapDecoder::CreateAsync(&stream).map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
+    let bitmap = decoder.GetSoftwareBitmapAsync().map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
+    let result = engine.RecognizeAsync(&bitmap).map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
+    result.Text().map(|text| text.to_string()).map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "windows")]
 fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
     use windows::{Graphics::Imaging::BitmapDecoder, Media::Ocr::OcrEngine, Storage::Streams::{DataWriter, InMemoryRandomAccessStream}};
     use windows_capture::settings::{ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings, MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings};
@@ -166,20 +197,23 @@ fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
     let _ = control.stop();
     let (width, height, pixels) = frame;
     let rgba = image::RgbaImage::from_raw(width, height, pixels).ok_or_else(|| "El fotograma capturado tiene dimensiones no válidas.".to_string())?;
-    let mut png = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgba8(rgba).write_to(&mut png, image::ImageFormat::Png).map_err(|e| e.to_string())?;
-    let stream = InMemoryRandomAccessStream::new().map_err(|e| e.to_string())?;
-    let writer = DataWriter::CreateDataWriter(&stream).map_err(|e| e.to_string())?;
-    writer.WriteBytes(png.get_ref()).map_err(|e| e.to_string())?;
-    writer.StoreAsync().map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
-    writer.FlushAsync().map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
-    writer.DetachStream().map_err(|e| e.to_string())?;
-    stream.Seek(0).map_err(|e| e.to_string())?;
-    let decoder = BitmapDecoder::CreateAsync(&stream).map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
-    let bitmap = decoder.GetSoftwareBitmapAsync().map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
-    let engine = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|e| format!("No se pudo iniciar Windows OCR: {e}"))?;
-    let result = engine.RecognizeAsync(&bitmap).map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
-    result.Text().map(|text| text.to_string()).map_err(|e| e.to_string())
+    let original = image::DynamicImage::ImageRgba8(rgba.clone());
+    // Windows OCR suele perder cifras y nombres cuando la interfaz se captura a escala nativa.
+    // Ejecutamos una segunda pasada ampliada y con contraste, sin alterar ni descartar la captura original.
+    let max_dimension = width.max(height).saturating_mul(2);
+    let scale = if max_dimension <= 9000 { 2 } else { 1 };
+    let enhanced = if scale == 2 {
+        original.resize(width.saturating_mul(2), height.saturating_mul(2), image::imageops::FilterType::Lanczos3)
+            .grayscale()
+            .adjust_contrast(28.0)
+    } else {
+        original.clone().grayscale().adjust_contrast(28.0)
+    };
+    let original_text = recognize_refinery_image(&original, &engine)?;
+    let enhanced_text = recognize_refinery_image(&enhanced, &engine)?;
+    let original_score = refinery_ocr_quality(&original_text);
+    let enhanced_score = refinery_ocr_quality(&enhanced_text);
+    Ok(if enhanced_score > original_score { enhanced_text } else { original_text })
 }
 
 #[cfg(not(target_os = "windows"))]

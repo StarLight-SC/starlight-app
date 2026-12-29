@@ -10,27 +10,33 @@ function parseTimer(text: string): string | null {
 }
 
 function parseWorkOrder(text: string): string | null {
-  const match = text.match(/WORK\s*ORDER\s*[:#-]?\s*(\d{1,3})/i);
+  // English: WORK ORDER 1. Spanish: ORDEN DE 1 / ORDEN DE TRABAJO 1.
+  // Requiring a number immediately after the label avoids matching
+  // "ORDEN DE TRABAJO COMPLETADA".
+  const match = text.match(/(?:WORK\s*ORDER|ORDEN\s+DE(?:\s+TRABAJO)?)(?:\s*[:#-]?\s*)(\d{1,3})(?!\d)/i);
   return match?.[1] ?? null;
 }
 
 /**
- * Parses the English Refinement Center PROCESSING panel. It deliberately
- * requires both the PROCESSING label and a Work Order countdown so SETUP
- * screens and incomplete OCR frames cannot create a queue.
+ * Parses the Refinement Center in English or Spanish.
+ * State, work-order and timer labels are searched in the full OCR text because
+ * Windows OCR may concatenate the panel into a single paragraph.
  */
 export function parseRefineryOcrText(text: string): RefineryQueueObservation | null {
   const lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
   const joined = lines.join(" ");
-  const processingHeader = lines.find(line => /^PROCESSING\s+WORK\s*ORDER\s*[:#-]?\s*\d{1,3}$/i.test(line));
-  if (!processingHeader) return null;
-  const workOrderNumber = parseWorkOrder(processingHeader);
+
+  const isProcessing = /\b(?:PROCESSING|PROCESANDO)\b/i.test(joined);
+  if (!isProcessing) return null;
+
+  const workOrderNumber = parseWorkOrder(joined);
   if (!workOrderNumber) return null;
 
-  const timerLineIndex = lines.findIndex(line => /TIME\s+REMAINING/i.test(line));
-  const timerText = timerLineIndex >= 0
-    ? parseTimer(lines.slice(timerLineIndex, timerLineIndex + 3).join(" "))
-    : parseTimer(joined);
+  const timerLabel = /(?:TIME\s+REMAINING|TIEMPO\s+RESTANTE)/i;
+  const timerMatch = timerLabel.exec(joined);
+  const timerText = timerMatch
+    ? parseTimer(joined.slice(timerMatch.index + timerMatch[0].length).slice(0, 48))
+    : null;
   if (!timerText) return null;
 
   const materials: RefineryQueueObservation["materials"] = [];
@@ -39,7 +45,7 @@ export function parseRefineryOcrText(text: string): RefineryQueueObservation | n
     const match = rowPattern.exec(line);
     if (!match) continue;
     const material = match[1].replace(/^(?:[-•*]\s*)/, "").trim();
-    if (!material || /^(MATERIALS|QUALITY|YIELD|TO DO|DONE|MATERIALS YIELDED)/i.test(material)) continue;
+    if (!material || /^(MATERIALS|MATERIALES|QUALITY|CALIDAD|YIELD|RENDIMIENTO|TO DO|POR HACER|DONE|HECHO|MATERIALS YIELDED|MATERIALES PRODUCIDOS)/i.test(material)) continue;
     materials.push({
       material,
       quality: Number(match[2]),

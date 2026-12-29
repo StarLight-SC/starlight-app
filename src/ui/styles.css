@@ -387,3 +387,9 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .refinery-timer-strip span{font-size:11px;font-weight:700;letter-spacing:.05em}
 .refinery-timer-strip strong{font-size:24px;font-family:Consolas,monospace;font-weight:600}
 @media(max-width:700px){.refinery-material-row{grid-template-columns:minmax(120px,1.4fr) minmax(55px,.6fr) minmax(85px,.8fr) 38px;gap:5px;padding:10px 4px;font-size:10px}.refinery-material-row strong{font-size:11px}}
+
+.refinery-material-row{grid-template-columns:minmax(160px,1.8fr) minmax(75px,.8fr) minmax(95px,.9fr)}
+.refinery-raw-ocr{margin-top:10px;border-top:1px solid #39332d;padding-top:8px;color:#a8a29a;font-size:10px}
+.refinery-raw-ocr summary{cursor:pointer;letter-spacing:.08em;font-weight:700;color:#d99a54}
+.refinery-raw-ocr pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;color:#c9c4bb;font:10px/1.5 Consolas,monospace}
+@media(max-width:700px){.refinery-material-row{grid-template-columns:minmax(125px,1.5fr) minmax(55px,.7fr) minmax(75px,.8fr)}}

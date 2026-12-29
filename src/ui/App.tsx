@@ -582,8 +582,8 @@ export function App() {
           return <article className="refinery-queue-record" key={queue.id}>
             <div className="refinery-queue-heading"><strong>ORDEN {queue.workOrderNumber} · {refineryActivity?.code}</strong><span className={queue.status === "finished" ? "queue-state is-finished" : expired || queue.status === "awaiting_collection" ? "queue-state is-expired" : "queue-state is-processing"}>{queue.status === "finished" ? "RECOGIDA CONFIRMADA" : expired || queue.status === "awaiting_collection" ? "TIEMPO AGOTADO · PENDIENTE DE RECOGIDA" : "PROCESANDO"}</span></div>
             <div className="refinery-countdown-row"><strong>{queue.status === "finished" ? "COMPLETADA" : expired || queue.status === "awaiting_collection" ? "00:00" : formatRefineryCountdown(remaining)}</strong><span>{queue.status === "finished" ? "Orden recogida" : expired || queue.status === "awaiting_collection" ? "Esperando recogida en el juego" : "TIEMPO RESTANTE"}</span></div>
-            <div className="refinery-queue-meta"><span>{queue.method || "Método no reconocido"}</span><span>{queue.location || "Ubicación no reconocida"}</span><span>Inicio: {formatTimestamp(queue.startedAt)}</span></div>
-            <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>CANTIDAD (SCU)</span><span>ESTADO OCR</span></div>
+            <div className="refinery-queue-meta"><span>{queue.method || "Método no reconocido"}</span><span>{queue.location || "Ubicación no reconocida"}</span><span>Inicio: {formatTimestamp(queue.startedAt)}</span>{queue.totalCostUec != null && <span>PRECIO TOTAL: {formatUec(queue.totalCostUec)} UEC</span>}</div>
+            <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>CANTIDAD (SCU)</span></div>
               {queue.materials.map((material,index) => {
                 const breakdown = material.qualityBreakdown ?? [{quality:material.quality,quantityCscu:material.quantityCscu}];
                 const quantityCscu = material.quantityCscu;
@@ -592,7 +592,7 @@ export function App() {
             </div>
           </article>;
         })}
-        {!refineryActivity && <p className="refinery-demo-note">No hay una orden reconocida todavía. La actividad aparecerá aquí cuando el OCR detecte una orden en procesamiento.</p>}}
+        {!refineryActivity && <p className="refinery-demo-note">No hay una orden reconocida todavía. La actividad aparecerá aquí cuando el OCR detecte una orden en procesamiento.</p>}
       </section>}
 
       <section className="panel activity-panel">

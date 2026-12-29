@@ -575,35 +575,24 @@ export function App() {
       {section === "dashboard" && <section className="intro"><span className="eyebrow">CENTRO DE ACTIVIDAD</span><h2>Actividad reciente</h2><p>Todas las transacciones detectadas en Game.log. Clasifica cada registro desde el desplegable solo si quieres compartirlo en una actividad.</p></section>}
       {section !== "dashboard" && <section className="intro section-intro"><span className="eyebrow">ACTIVIDAD CLASIFICADA</span><h2>{navItems.find(item => item.value === section)?.label}</h2><p>Registros asignados a esta actividad.</p></section>}
       {section === "mineria_espacial" && <section className="panel refinery-activity-panel">
-        <div className="panel-heading"><div><h3>ACTIVIDAD DE REFINADO</h3><p>{refineryActivity ? `${refineryActivity.queues.length} colas · sesión ${refineryActivity.status === "closed" ? "cerrada" : "abierta"}` : "Vista de referencia basada en la captura facilitada"}</p></div><span className="refinery-session-state">{refineryActivity?.status === "closed" ? "SESIÓN FINALIZADA" : "SESIÓN EN CURSO"}</span></div>
+        <div className="panel-heading"><div><h3>ACTIVIDAD DE REFINADO</h3><p>{refineryActivity ? `${refineryActivity.queues.length} colas · ${refineryActivity.code} · sesión ${refineryActivity.status === "closed" ? "cerrada" : "abierta"}` : "Esperando una lectura OCR válida"}</p></div><span className="refinery-session-state">{refineryActivity?.status === "closed" ? "SESIÓN FINALIZADA" : "SESIÓN EN CURSO"}</span></div>
         {refineryActivity?.queues.map(queue => {
           const remaining = getRefineryRemainingSeconds(queue, refineryClock);
           const expired = queue.status === "processing" && remaining <= 0;
           return <article className="refinery-queue-record" key={queue.id}>
-            <div className="refinery-queue-heading"><strong>ORDEN {queue.workOrderNumber}</strong><span className={queue.status === "finished" ? "queue-state is-finished" : expired || queue.status === "awaiting_collection" ? "queue-state is-expired" : "queue-state is-processing"}>{queue.status === "finished" ? "RECOGIDA CONFIRMADA" : expired || queue.status === "awaiting_collection" ? "TIEMPO AGOTADO · PENDIENTE DE RECOGIDA" : "PROCESANDO"}</span></div>
+            <div className="refinery-queue-heading"><strong>ORDEN {queue.workOrderNumber} · {refineryActivity?.code}</strong><span className={queue.status === "finished" ? "queue-state is-finished" : expired || queue.status === "awaiting_collection" ? "queue-state is-expired" : "queue-state is-processing"}>{queue.status === "finished" ? "RECOGIDA CONFIRMADA" : expired || queue.status === "awaiting_collection" ? "TIEMPO AGOTADO · PENDIENTE DE RECOGIDA" : "PROCESANDO"}</span></div>
             <div className="refinery-countdown-row"><strong>{queue.status === "finished" ? "COMPLETADA" : expired || queue.status === "awaiting_collection" ? "00:00" : formatRefineryCountdown(remaining)}</strong><span>{queue.status === "finished" ? "Orden recogida" : expired || queue.status === "awaiting_collection" ? "Esperando recogida en el juego" : "TIEMPO RESTANTE"}</span></div>
             <div className="refinery-queue-meta"><span>{queue.method || "Método no reconocido"}</span><span>{queue.location || "Ubicación no reconocida"}</span><span>Inicio: {formatTimestamp(queue.startedAt)}</span></div>
-            <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>CANTIDAD (SCU)</span><span>REFINAR</span></div>
+            <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>CANTIDAD (SCU)</span><span>ESTADO OCR</span></div>
               {queue.materials.map((material,index) => {
                 const breakdown = material.qualityBreakdown ?? [{quality:material.quality,quantityCscu:material.quantityCscu}];
-                const quantityCscu = material.quantityCscu ?? material.toDo ?? 0;
-                return <div className="refinery-material-row" key={material.material + index}><strong>{material.material}</strong><span>{breakdown.map(row => row.quality ?? "—").join(" / ")}</span><span>{Math.round(quantityCscu / 100)}</span><span><i className="refinery-toggle-indicator" aria-label="Refinado seleccionado" /></span></div>;
+                const quantityCscu = material.quantityCscu;
+                return <div className="refinery-material-row" key={material.material + index}><strong>{material.material}</strong><span>{breakdown.map(row => row.quality ?? "—").join(" / ")}</span><span>{quantityCscu == null ? "—" : Math.round(quantityCscu / 100)}</span><span>—</span></div>;
               })}
             </div>
           </article>;
         })}
-        {!refineryActivity && <article className="refinery-queue-record refinery-queue-demo">
-          <div className="refinery-queue-heading"><strong>ORDEN 03</strong><span className="queue-state is-processing">PROCESANDO</span></div>
-          <div className="refinery-method-card"><span>MÉTODO DE REFINADO</span><strong>Intercambio de Ferron</strong><small>RENDIMIENTO ALTO // COSTE MODERADO // MUY LENTO</small></div>
-          <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>CANTIDAD (SCU)</span><span>REFINAR</span></div>
-            <div className="refinery-material-row"><strong>LARANITE (C.)</strong><span>510</span><span>1</span><span><i className="refinery-toggle-indicator" aria-label="Refinado seleccionado" /></span></div>
-            <div className="refinery-material-row"><strong>TUNGSTENO (M.)</strong><span>363 / 530</span><span>5</span><span><i className="refinery-toggle-indicator" aria-label="Refinado seleccionado" /></span></div>
-            <div className="refinery-material-row"><strong>MATERIAL INERTE</strong><span>0</span><span>2</span><span><i className="refinery-toggle-indicator is-off" aria-label="No seleccionado para refinar" /></span></div>
-          </div>
-          <div className="refinery-total-cost"><span>PRECIO TOTAL</span><strong>162,00 <small>UEC</small></strong></div>
-          <div className="refinery-timer-strip"><span>// PROCESANDO</span><strong>17m 20s</strong></div>
-          <p className="refinery-demo-note">Vista de referencia de la captura compartida. Las cantidades se convierten de cSCU a SCU y se redondean al entero más cercano. No es una actividad real ni se guarda o exporta.</p>
-        </article>}
+        {!refineryActivity && <p className="refinery-demo-note">No hay una orden reconocida todavía. La actividad aparecerá aquí cuando el OCR detecte una orden en procesamiento.</p>}}
       </section>}
 
       <section className="panel activity-panel">

@@ -106,5 +106,5 @@ export function parseRefineryOcrText(text: string): RefineryQueueObservation | n
 
   const materials = parseMaterials(joined, lines);
   if (!materials.length) return null;
-  return { workOrderNumber, processing: true, timerText, method: methodMatch?.[0] ?? null, totalCostUec, location, materials };
+  return { workOrderNumber, processing: true, timerText, method: methodMatch?.[0] ?? null, totalCostUec, location, materials, rawOcrText: text };
 }

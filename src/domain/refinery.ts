@@ -31,6 +31,7 @@ export interface RefineryQueueObservation {
   materials: RefineryMaterialLine[];
   /** Total cost, if retained from the setup-stage OCR snapshot. */
   totalCostUec?: number | null;
+  rawOcrText?: string;
 }
 
 export interface RefineryQueue {
@@ -49,10 +50,12 @@ export interface RefineryQueue {
   durationSeconds: number;
   status: RefineryQueueStatus;
   materials: RefineryMaterialLine[];
+  rawOcrText?: string;
 }
 
 export interface RefineryActivity {
   id: string;
+  code: string;
   createdAt: string;
   updatedAt: string;
   closedAt: string | null;
@@ -139,6 +142,7 @@ export function applyRefinerySnapshot(
       }
     : {
         id: makeId("REF"),
+        code: "REF-" + observedAt.replace(/[-:TZ.]/g, "").slice(0, 14) + "-" + globalThis.crypto.randomUUID().slice(0, 6).toUpperCase(),
         createdAt: observedAt,
         updatedAt: observedAt,
         closedAt: null,
@@ -158,6 +162,7 @@ export function applyRefinerySnapshot(
       existing.timerUpdatedAt = observedAt;
       existing.durationSeconds = Math.max(existing.durationSeconds ?? remainingSeconds, remainingSeconds);
       existing.materials = copyMaterials(row.materials);
+      if (row.rawOcrText) existing.rawOcrText = row.rawOcrText;
       if (row.method?.trim()) existing.method = row.method.trim();
       if (row.location?.trim()) existing.location = row.location.trim();
       if (row.totalCostUec !== undefined && row.totalCostUec !== null) existing.totalCostUec = row.totalCostUec;
@@ -178,6 +183,7 @@ export function applyRefinerySnapshot(
       durationSeconds: remainingSeconds,
       status: "processing",
       materials: copyMaterials(row.materials),
+      rawOcrText: row.rawOcrText,
     };
     activity.queues.push(queue);
     activity.activeWorkOrders[workOrderNumber] = queue.id;

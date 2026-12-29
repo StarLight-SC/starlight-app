@@ -12,6 +12,7 @@ type LogLinePayload = { line: string; line_number: number };
 type VerifiedCommercePayload = { line: string; line_number: number; location: string | null };
 type MonitorStatus = { running: boolean; watching: boolean; path: string };
 type RefineryOcrConfig = { enabled: boolean; displayIndex: number; intervalMs: number; shortcut: string; executablePath: string };
+type RefineryOcrCapture = { text: string; imageDataUrl: string; framesCaptured: number; framesRecognized: number; width: number; height: number; capturedAt: string };
 type GameMetadata = { gameVersion?: string | null; game_version?: string | null; username?: string | null };
 type Section = "dashboard" | ActivityCategory | "ajustes";
 type TrackedCommerceEvent = CommerceEvent & { capturedAt?: number; verified?: boolean };
@@ -40,6 +41,7 @@ export function App() {
   refineryOcrConfigRef.current = refineryOcrConfig;
   const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
+  const [refineryOcrCapture, setRefineryOcrCapture] = useState<RefineryOcrCapture | null>(null);
   const [ocrFilePreview, setOcrFilePreview] = useState("");
   const [ocrFileName, setOcrFileName] = useState("");
   const [ocrFileStatus, setOcrFileStatus] = useState("Selecciona una captura guardada para probar el OCR sin abrir Star Citizen.");
@@ -155,6 +157,11 @@ export function App() {
         }));
         unlisten.push(await listen<string>("telemetry-status", ({ payload }) => { if (active) setTelemetryMessage(payload); }));
         unlisten.push(await listen<string>("refinery-ocr-status", ({ payload }) => { if (active) setRefineryOcrStatus(payload); }));
+        unlisten.push(await listen<RefineryOcrCapture>("refinery-ocr-capture", ({ payload }) => {
+          if (!active) return;
+          setRefineryOcrCapture(payload);
+          setRefineryOcrPreview(payload.text.slice(0, 4000));
+        }));
         unlisten.push(await listen<string>("refinery-ocr-text", ({ payload }) => {
           if (!active) return;
           const setup = parseRefinerySetupSnapshot(payload);
@@ -464,9 +471,10 @@ export function App() {
     setError("");
     setRefineryOcrStatus("Realizando captura de prueba…");
     try {
-      const text = await invoke<string>("test_refinery_ocr", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs, executablePath: refineryOcrConfig.executablePath } });
-      setRefineryOcrPreview(text.slice(0, 900));
-      setRefineryOcrStatus("Captura correcta. Texto reconocido localmente.");
+      const capture = await invoke<RefineryOcrCapture>("test_refinery_ocr", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs, executablePath: refineryOcrConfig.executablePath } });
+      setRefineryOcrCapture(capture);
+      setRefineryOcrPreview(capture.text.slice(0, 4000));
+      setRefineryOcrStatus(`Captura manual correcta · ${capture.framesRecognized}/${capture.framesCaptured} fotogramas · ${capture.width}×${capture.height}.`);
     } catch (reason) {
       setRefineryOcrStatus(String(reason));
       setRefineryOcrPreview("");
@@ -489,7 +497,7 @@ export function App() {
               config: { enabled: nextEnabled, displayIndex: current.displayIndex, intervalMs: current.intervalMs, executablePath: current.executablePath }
             });
             setRefineryOcrConfig(value => ({ ...saved, shortcut: value.shortcut }));
-            setRefineryOcrStatus(saved.enabled ? "Captura OCR activada mediante atajo global." : "Captura OCR desactivada mediante atajo global.");
+            setRefineryOcrStatus(saved.enabled ? "Detección de refinería activada mediante atajo global." : "Detección de refinería desactivada mediante atajo global.");
           } catch (reason) { setRefineryOcrStatus(String(reason)); }
         });
       } catch (reason) {
@@ -522,12 +530,33 @@ export function App() {
 
 
 
+  async function setRefineryOcrEnabled(enabled: boolean) {
+    setError("");
+    try {
+      const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", {
+        config: {
+          enabled,
+          displayIndex: refineryOcrConfig.displayIndex,
+          intervalMs: refineryOcrConfig.intervalMs,
+          executablePath: refineryOcrConfig.executablePath
+        }
+      });
+      setRefineryOcrConfig(current => ({ ...saved, shortcut: current.shortcut }));
+      setRefineryOcrStatus(enabled
+        ? "Detección automática iniciada. El OCR detallado solo se activará al entrar en la interfaz de refinería."
+        : "Detección automática detenida.");
+    } catch (reason) {
+      setRefineryOcrStatus("No se pudo cambiar la captura automática: " + String(reason));
+    }
+  }
+
+
   async function saveRefineryOcrConfig() {
     setError("");
     try {
       const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs, executablePath: refineryOcrConfig.executablePath } });
       setRefineryOcrConfig(current => ({ ...saved, shortcut: current.shortcut }));
-      setRefineryOcrStatus(saved.enabled ? "Configuración guardada; iniciando captura OCR…" : "OCR de refinería desactivado");
+      setRefineryOcrStatus(saved.enabled ? "Configuración guardada; detección de refinería activa." : "Detección de refinería desactivada");
     } catch (reason) { setError(String(reason)); }
   }
 
@@ -575,7 +604,7 @@ export function App() {
         </div>
         <div className="ocr-status-row">
           <span className={`ocr-runtime-status ${gameWindowStatus.startsWith("Juego detectado") ? "is-active" : ""}`}>{gameWindowStatus}</span>
-          <span className={refineryOcrConfig.enabled ? "ocr-runtime-status is-active" : "ocr-runtime-status"}>{refineryOcrConfig.enabled ? "OCR ACTIVO · usa el mismo atajo para detenerlo" : "OCR DETENIDO · activa la captura con el atajo global"}</span>
+          <span className={refineryOcrConfig.enabled ? "ocr-runtime-status is-active" : "ocr-runtime-status"}>{refineryOcrConfig.enabled ? "DETECCIÓN ACTIVA · OCR detallado solo en la refinería" : "DETECCIÓN DESACTIVADA"}</span>
         </div>
         <div className="ocr-controls-grid">
           <label className="ocr-control-card">ATAJO DE ACTIVACIÓN
@@ -586,11 +615,20 @@ export function App() {
             <select value={refineryOcrConfig.intervalMs} onChange={event => setRefineryOcrConfig(current => ({ ...current, intervalMs: Number(event.target.value) }))}>
               <option value={1000}>1 segundo</option><option value={2500}>2,5 segundos</option><option value={5000}>5 segundos</option><option value={10000}>10 segundos</option><option value={15000}>15 segundos</option>
             </select>
-            <small>Intervalo entre lecturas de la ventana del juego.</small>
+            <small>Frecuencia de comprobación; el OCR detallado solo se activa al detectar la interfaz de refinería.</small>
           </label>
         </div>
-        <div className="ocr-actions"><button className="secondary-action" onClick={testRefineryOcr}>PROBAR CAPTURA</button><button onClick={saveRefineryOcrConfig}>GUARDAR CONFIGURACIÓN</button></div>
+        <div className="ocr-actions">
+          <button className="secondary-action" onClick={() => void setRefineryOcrEnabled(!refineryOcrConfig.enabled)}>{refineryOcrConfig.enabled ? "DETENER DETECCIÓN AUTOMÁTICA" : "ACTIVAR DETECCIÓN AUTOMÁTICA"}</button>
+          <button className="secondary-action" onClick={testRefineryOcr}>PROBAR CAPTURA MANUAL</button>
+          <button onClick={saveRefineryOcrConfig}>GUARDAR CONFIGURACIÓN</button>
+        </div>
         <p className="telemetry-status" role="status">{refineryOcrStatus}</p>
+        {refineryOcrCapture && <div className="refinery-live-capture">
+          <h4>ÚLTIMA CAPTURA DE LA INTERFAZ DE REFINERÍA</h4>
+          <img src={refineryOcrCapture.imageDataUrl} alt="Último fotograma de la interfaz de refinería" style={{ display: "block", width: "100%", maxHeight: "480px", objectFit: "contain", background: "#080b10", borderRadius: "8px" }} />
+          <small>{new Date(refineryOcrCapture.capturedAt).toLocaleString("es-ES")} · {refineryOcrCapture.framesRecognized}/{refineryOcrCapture.framesCaptured} fotogramas OCR · {refineryOcrCapture.width}×{refineryOcrCapture.height}</small>
+        </div>}
         {refineryOcrPreview && <pre className="refinery-ocr-preview">{refineryOcrPreview}</pre>}
         <div className="ocr-file-test">
           <h4>PRUEBA OCR CON UNA IMAGEN GUARDADA</h4>

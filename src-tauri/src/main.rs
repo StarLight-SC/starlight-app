@@ -86,6 +86,35 @@ struct RefineryOcrState {
     config: Arc<Mutex<RefineryOcrConfig>>,
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RefineryOcrCapture {
+    text: String,
+    image_data_url: String,
+    frames_captured: usize,
+    frames_recognized: usize,
+    width: u32,
+    height: u32,
+    captured_at: String,
+}
+
+fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut encoded = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for chunk in bytes.chunks(3) {
+        let a = chunk[0] as u32;
+        let b = chunk.get(1).copied().unwrap_or(0) as u32;
+        let c = chunk.get(2).copied().unwrap_or(0) as u32;
+        let value = (a << 16) | (b << 8) | c;
+        encoded.push(TABLE[((value >> 18) & 0x3f) as usize] as char);
+        encoded.push(TABLE[((value >> 12) & 0x3f) as usize] as char);
+        encoded.push(if chunk.len() > 1 { TABLE[((value >> 6) & 0x3f) as usize] as char } else { '=' });
+        encoded.push(if chunk.len() > 2 { TABLE[(value & 0x3f) as usize] as char } else { '=' });
+    }
+    encoded
+}
+
+
 #[cfg(target_os = "windows")]
 #[derive(Default)]
 struct OcrCaptureBuffer {
@@ -326,8 +355,72 @@ fn merge_refinery_ocr_frames(frames: &[Vec<(f32, String)>]) -> String {
     }).collect::<Vec<_>>().join("\n")
 }
 
+
+fn refinery_context_normalize(value: &str) -> String {
+    value.to_lowercase().chars().filter_map(|character| match character {
+        'á' | 'à' | 'ä' => Some('a'),
+        'é' | 'è' | 'ë' => Some('e'),
+        'í' | 'ì' | 'ï' => Some('i'),
+        'ó' | 'ò' | 'ö' => Some('o'),
+        'ú' | 'ù' | 'ü' => Some('u'),
+        'ñ' => Some('n'),
+        other if other.is_alphanumeric() => Some(other),
+        _ => None,
+    }).collect()
+}
+
+fn refinery_context_detected(text: &str) -> bool {
+    let normalized = refinery_context_normalize(text);
+    let title_anchors = [
+        "sistemaderefineria", "refinerysystem", "centroderefinamiento",
+        "refinerycapacity", "capacidadderefineria",
+    ];
+    if title_anchors.iter().any(|anchor| normalized.contains(anchor)) {
+        return true;
+    }
+    let has_refinery = normalized.contains("refineria") || normalized.contains("refinery") || normalized.contains("refinamiento");
+    let has_processing = normalized.contains("procesando") || normalized.contains("processing") || normalized.contains("selecciondeprocesamiento") || normalized.contains("processingselection");
+    let has_materials = normalized.contains("materiales") || normalized.contains("materials") || normalized.contains("materiasprimas");
+    let has_timer = normalized.contains("tiemporestante") || normalized.contains("timeremaining");
+    (has_refinery && (has_processing || has_materials))
+        || (has_processing && has_materials && has_timer)
+}
+
 #[cfg(target_os = "windows")]
-fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
+fn capture_refinery_probe(_config: &RefineryOcrConfig) -> Result<String, String> {
+    use windows::Media::Ocr::OcrEngine;
+    use windows_capture::settings::{ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings, MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings};
+    let window = find_star_citizen_window()?;
+    let output = Arc::new(Mutex::new(OcrCaptureBuffer::default()));
+    let settings = Settings::new(window, CursorCaptureSettings::WithoutCursor, DrawBorderSettings::WithoutBorder, SecondaryWindowSettings::Exclude, MinimumUpdateIntervalSettings::Default, DirtyRegionSettings::Default, ColorFormat::Rgba8, Arc::clone(&output));
+    use windows_capture::capture::GraphicsCaptureApiHandler;
+    let control = OcrWindowCapture::start_free_threaded(settings).map_err(|error| format!("No se pudo iniciar la detección de refinería: {error}"))?;
+    let deadline = Instant::now() + Duration::from_millis(900);
+    let frame = loop {
+        let mut state = output.lock().map_err(|_| "No se pudo leer el fotograma de detección")?;
+        if !state.frames.is_empty() || Instant::now() >= deadline {
+            let frame = state.frames.first().cloned();
+            drop(state);
+            break frame;
+        }
+        drop(state);
+        thread::sleep(Duration::from_millis(15));
+    };
+    let _ = control.stop();
+    let (width, height, pixels) = frame.ok_or_else(|| "Star Citizen no entregó un fotograma para detectar la interfaz.".to_string())?;
+    let rgba = image::RgbaImage::from_raw(width, height, pixels).ok_or_else(|| "El fotograma de detección tiene dimensiones no válidas.".to_string())?;
+    let small = image::DynamicImage::ImageRgba8(rgba).thumbnail(1280, 720).grayscale().adjust_contrast(18.0);
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|error| format!("No se pudo iniciar Windows OCR: {error}"))?;
+    recognize_refinery_image(&small, &engine)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn capture_refinery_probe(_config: &RefineryOcrConfig) -> Result<String, String> {
+    Err("La detección OCR nativa está disponible únicamente en Windows.".into())
+}
+
+#[cfg(target_os = "windows")]
+fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<RefineryOcrCapture, String> {
     use windows::Media::Ocr::OcrEngine;
     use windows_capture::settings::{ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings, MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings};
 
@@ -352,6 +445,18 @@ fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
         thread::sleep(Duration::from_millis(20));
     };
     let _ = control.stop();
+
+    let frames_captured = captured_frames.len();
+    let (preview_width, preview_height, preview_pixels) = captured_frames.first().cloned()
+        .ok_or_else(|| "La captura terminó sin entregar fotogramas.".to_string())?;
+    let preview_rgba = image::RgbaImage::from_raw(preview_width, preview_height, preview_pixels)
+        .ok_or_else(|| "El fotograma capturado tiene dimensiones no válidas.".to_string())?;
+    let preview_image = image::DynamicImage::ImageRgba8(preview_rgba).thumbnail(1280, 720);
+    let mut preview_bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut preview_bytes, 72)
+        .encode_image(&preview_image)
+        .map_err(|error| format!("No se pudo preparar la vista previa de la captura: {error}"))?;
+    let image_data_url = format!("data:image/jpeg;base64,{}", encode_base64(&preview_bytes));
 
     let engine = OcrEngine::TryCreateFromUserProfileLanguages()
         .map_err(|e| format!("No se pudo iniciar Windows OCR: {e}"))?;
@@ -386,49 +491,117 @@ fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
     if merged.trim().is_empty() {
         return Err("Windows OCR no encontró texto legible en los fotogramas capturados.".into());
     }
-    Ok(merged)
+    Ok(RefineryOcrCapture {
+        text: merged,
+        image_data_url,
+        frames_captured,
+        frames_recognized: recognized_frames.len(),
+        width: preview_width,
+        height: preview_height,
+        captured_at: Utc::now().to_rfc3339(),
+    })
 }
 #[cfg(not(target_os = "windows"))]
-fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
+fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<RefineryOcrCapture, String> {
     Err("La lectura OCR nativa está disponible únicamente en Windows.".into())
 }
 
 fn refinery_ocr_loop(app: AppHandle, running: Arc<AtomicBool>, config: Arc<Mutex<RefineryOcrConfig>>) {
     let mut last_text = String::new();
     let mut last_error = String::new();
+    let mut context_active = false;
+    let mut missed_context_checks = 0u8;
+    let mut last_status = String::new();
+
     while running.load(Ordering::SeqCst) {
         let current = config.lock().map(|value| value.clone()).unwrap_or_default();
-        if current.enabled {
-            match capture_refinery_ocr(&current) {
-                Ok(text) => {
+        if !current.enabled {
+            context_active = false;
+            missed_context_checks = 0;
+            last_text.clear();
+            last_error.clear();
+            last_status = "Detección automática de refinería desactivada".into();
+            let _ = app.emit("refinery-ocr-status", &last_status);
+            thread::sleep(Duration::from_millis(current.interval_ms.clamp(1000, 15000)));
+            continue;
+        }
+
+        // Outside a refinery UI, perform only a single low-resolution context probe.
+        // Do not publish screenshots or run the multi-frame OCR pipeline for normal gameplay.
+        if !context_active {
+            match capture_refinery_probe(&current) {
+                Ok(probe_text) if refinery_context_detected(&probe_text) => {
+                    context_active = true;
+                    missed_context_checks = 0;
+                    last_status = "Interfaz de refinería detectada · iniciando lectura detallada".into();
+                }
+                Ok(_) => {
                     last_error.clear();
-                    if text != last_text {
-                        last_text = text.clone();
-                        let _ = app.emit("refinery-ocr-text", text);
-                    }
-                    let _ = app.emit("refinery-ocr-status", "Captura OCR activa");
+                    last_status = "En espera · jugando normalmente, sin OCR detallado".into();
+                    let _ = app.emit("refinery-ocr-status", &last_status);
+                    thread::sleep(Duration::from_millis(current.interval_ms.clamp(3000, 15000)));
+                    continue;
                 }
                 Err(error) => {
                     if error != last_error {
                         last_error = error.clone();
-                        let _ = app.emit("refinery-ocr-status", error);
+                        last_status = error;
+                        let _ = app.emit("refinery-ocr-status", &last_status);
                     }
+                    thread::sleep(Duration::from_millis(current.interval_ms.clamp(3000, 15000)));
+                    continue;
                 }
             }
-        } else {
-            last_text.clear();
         }
-        thread::sleep(Duration::from_millis(current.interval_ms.clamp(1000, 15000)));
+
+        match capture_refinery_ocr(&current) {
+            Ok(capture) if refinery_context_detected(&capture.text) => {
+                last_error.clear();
+                missed_context_checks = 0;
+                let text = capture.text.clone();
+                let _ = app.emit("refinery-ocr-capture", &capture);
+                if text != last_text {
+                    last_text = text.clone();
+                    let _ = app.emit("refinery-ocr-text", text);
+                }
+                last_status = format!(
+                    "Refinería detectada · OCR activo · {}/{} fotogramas · {}×{} · {}",
+                    capture.frames_recognized, capture.frames_captured,
+                    capture.width, capture.height, capture.captured_at
+                );
+                let _ = app.emit("refinery-ocr-status", &last_status);
+            }
+            Ok(_) => {
+                missed_context_checks = missed_context_checks.saturating_add(1);
+                if missed_context_checks >= 2 {
+                    context_active = false;
+                    missed_context_checks = 0;
+                    last_text.clear();
+                    last_status = "Interfaz de refinería cerrada · detección en espera".into();
+                    let _ = app.emit("refinery-ocr-status", &last_status);
+                } else {
+                    last_status = "Comprobando salida de la interfaz de refinería…".into();
+                    let _ = app.emit("refinery-ocr-status", &last_status);
+                }
+            }
+            Err(error) => {
+                if error != last_error {
+                    last_error = error.clone();
+                    last_status = error;
+                    let _ = app.emit("refinery-ocr-status", &last_status);
+                }
+            }
+        }
+        thread::sleep(Duration::from_millis(current.interval_ms.clamp(2500, 15000)));
     }
 }
-
 #[tauri::command]
 fn get_refinery_ocr_config(state: State<'_, RefineryOcrState>) -> RefineryOcrConfig {
     state.config.lock().map(|config| config.clone()).unwrap_or_default()
 }
 
 #[tauri::command]
-fn test_refinery_ocr(config: RefineryOcrConfig) -> Result<String, String> {
+fn test_refinery_ocr(config: RefineryOcrConfig) -> Result<RefineryOcrCapture, String> {
     capture_refinery_ocr(&config)
 }
 
@@ -1238,10 +1411,8 @@ fn main() {
                 if let Ok(saved) = std::fs::read(config_dir.join("refinery-ocr.json")) {
                     if let Ok(parsed) = serde_json::from_slice::<RefineryOcrConfig>(&saved) {
                         if let Ok(mut current) = ocr_config.lock() {
-                            // OCR must always start disabled; only the global shortcut may enable live capture.
-                            let mut startup_config = parsed;
-                            startup_config.enabled = false;
-                            *current = startup_config;
+                            // Resume the user's saved detection preference after restarting the companion.
+                            *current = parsed;
                         }
                     }
                 }
@@ -1316,6 +1487,33 @@ mod tests {
         assert!(balance_confirms_trade(Some(77_919), Some(105_135), Some(27_216), "sell"));
         assert!(!balance_confirms_trade(Some(100_000), Some(100_000), Some(22_081), "buy"));
         assert!(!balance_confirms_trade(Some(100_000), Some(90_000), Some(22_081), "buy"));
+    }
+
+    #[test]
+    fn refinery_context_detector_ignores_normal_gameplay() {
+        assert!(!refinery_context_detected("Quantum drive engaged · speed 1200 m/s · target locked"));
+        assert!(!refinery_context_detected("Inventory · mission accepted · local chat"));
+        assert!(!refinery_context_detected("Materials found: Quantanium, Laranite"));
+    }
+
+    #[test]
+    fn refinery_context_detector_accepts_setup_and_active_panels() {
+        assert!(refinery_context_detected("SISTEMA DE REFINERÍA C47.02\nHUR-L2 ESTACIÓN FAITHFUL DREAM"));
+        assert!(refinery_context_detected("REFINERY SYSTEM · PROCESSING · TIME REMAINING 02:31"));
+        assert!(refinery_context_detected("PROCESSING · SELECTED MATERIALS · TIME REMAINING 02:31"));
+    }
+
+    #[test]
+    fn refinery_context_normalization_removes_spanish_accents() {
+        assert_eq!(refinery_context_normalize("SISTEMA DE REFINERÍA"), "sistemaderefineria");
+    }
+
+    #[test]
+    fn refinery_preview_base64_uses_standard_padding() {
+        assert_eq!(encode_base64(b""), "");
+        assert_eq!(encode_base64(b"f"), "Zg==");
+        assert_eq!(encode_base64(b"fo"), "Zm8=");
+        assert_eq!(encode_base64(b"foo"), "Zm9v");
     }
 
     #[test]

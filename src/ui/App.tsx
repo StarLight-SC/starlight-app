@@ -37,7 +37,8 @@ export function App() {
     try { return JSON.parse(localStorage.getItem("starlight.refineryActivity") ?? "null") as RefineryActivity | null; }
     catch { return null; }
   });
-  const [telemetryMessage, setTelemetryMessage] = useState("Telemetría sin configurar");
+  const [telemetryConfigured, setTelemetryConfigured] = useState(false);
+  const [telemetryMessage, setTelemetryMessage] = useState("Esperando conexión con Star Citizen…");
   const [companionLinked, setCompanionLinked] = useState(false);
   const [companionPairing, setCompanionPairing] = useState<{ pairingId: string; userCode: string; pollSecret: string; expiresAt: string } | null>(null);
   const [companionPairingMessage, setCompanionPairingMessage] = useState("");
@@ -89,10 +90,9 @@ export function App() {
       if (active) setRefineryOcrConfig(current => ({ ...config, shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? current.shortcut }));
     }).catch(() => {});
     void invoke<boolean>("get_telemetry_configured").then(configured => {
-      if (active && configured) {
-        setTelemetryMessage(current => current === "Telemetría sin configurar"
-          ? "Contraseña guardada; esperando conexión con Star Citizen…"
-          : current);
+      if (active) {
+        setTelemetryConfigured(configured);
+        if (!configured) setTelemetryMessage("Esperando conexión con Star Citizen…");
       }
     }).catch(() => {});
     return () => { active = false; };
@@ -467,8 +467,9 @@ export function App() {
     setError("");
     try {
       await invoke("set_telemetry_passphrase", { passphrase: telemetryPassphrase });
+      setTelemetryConfigured(true);
       setTelemetryPassphrase("");
-      setTelemetryMessage("Contraseña guardada de forma segura; conectando con Star Citizen…");
+      setTelemetryMessage("Esperando conexión con Star Citizen…");
     } catch (reason) { setError(String(reason)); }
   }
 
@@ -529,7 +530,10 @@ export function App() {
         <h3>TELEMETRÍA DE STAR CITIZEN</h3>
         <p>Activa Game Telemetry en Opciones → Comms, FOIP, VR & Head Tracking y pega aquí la contraseña que muestra el juego. No actives Game Telemetry Actions.</p>
         <div className="pathbar"><input aria-label="Contraseña de telemetría" type="password" autoComplete="off" value={telemetryPassphrase} onChange={event => setTelemetryPassphrase(event.target.value)} placeholder="Contraseña de Game Telemetry"/><button onClick={saveTelemetry}>Guardar contraseña</button></div>
-        <p className={`telemetry-connection-status ${telemetryMessage.toLowerCase().includes("conectada") ? "is-connected" : "is-waiting"}`} role="status"><span className="telemetry-connection-dot" />{telemetryMessage}{balance !== null ? ` · Saldo: ${format(balance)} UEC` : ""}</p>
+        <div className="telemetry-status-list">
+          <p className={`telemetry-connection-status ${telemetryConfigured ? "is-connected" : "is-waiting"}`} role="status"><span className="telemetry-connection-dot" />{telemetryConfigured ? "Contraseña guardada" : "Contraseña no guardada"}</p>
+          <p className={`telemetry-connection-status ${telemetryMessage.toLowerCase().includes("establecida") || telemetryMessage.toLowerCase().includes("conectada") ? "is-connected" : "is-waiting"}`} role="status"><span className="telemetry-connection-dot" />{telemetryMessage}{balance !== null ? ` · Saldo: ${format(balance)} UEC` : ""}</p>
+        </div>
       </div>
       <div className="settings-section companion-settings">
         <h3>INTEGRACIÓN CON STARLIGHT CORPORATION</h3>

@@ -335,3 +335,8 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .telemetry-connection-status.is-connected{color:#59d6a6!important}
 .telemetry-connection-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#df963b;box-shadow:0 0 7px #df963b66}
 .telemetry-connection-status.is-connected .telemetry-connection-dot{background:#45d59a;box-shadow:0 0 8px #45d59a99}
+
+
+/* Estados independientes: credencial guardada y conexión de telemetría */
+.telemetry-status-list{display:grid;gap:5px;margin-top:9px}
+.telemetry-status-list .telemetry-connection-status{margin:0!important}

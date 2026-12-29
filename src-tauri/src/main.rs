@@ -172,17 +172,46 @@ fn recognize_refinery_image(
     let decoder = BitmapDecoder::CreateAsync(&stream).map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
     let bitmap = decoder.GetSoftwareBitmapAsync().map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
     let result = engine.RecognizeAsync(&bitmap).map_err(|e| e.to_string())?.get().map_err(|e| e.to_string())?;
-    // Preserve native Windows OCR line boundaries. A flattened string loses
-    // the row association between each material, quality, quantity and yield.
+    // Rebuild visual rows from word bounding boxes instead of trusting the
+    // OCR engine's reading order. Refinery tables contain several columns and
+    // Windows OCR may return those columns as separate text lines.
     let ocr_lines = result.Lines().map_err(|e| e.to_string())?;
     let count = ocr_lines.Size().map_err(|e| e.to_string())?;
-    let mut lines = Vec::with_capacity(count as usize);
+    let mut words: Vec<(f32, f32, f32, String)> = Vec::new();
     for index in 0..count {
         let line = ocr_lines.GetAt(index).map_err(|e| e.to_string())?;
-        let text = line.Text().map_err(|e| e.to_string())?.to_string();
-        if !text.trim().is_empty() {
-            lines.push(text.trim().to_string());
+        let line_words = line.Words().map_err(|e| e.to_string())?;
+        let word_count = line_words.Size().map_err(|e| e.to_string())?;
+        for word_index in 0..word_count {
+            let word = line_words.GetAt(word_index).map_err(|e| e.to_string())?;
+            let text = word.Text().map_err(|e| e.to_string())?.to_string();
+            if text.trim().is_empty() { continue; }
+            let rect = word.BoundingRect().map_err(|e| e.to_string())?;
+            words.push((rect.Y + rect.Height / 2.0, rect.X, rect.Height, text.trim().to_string()));
         }
+    }
+    // Sort top-to-bottom, then left-to-right. Cluster words whose vertical
+    // centers overlap; this restores table rows even when OCR splits columns.
+    words.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
+        .then_with(|| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal)));
+    let mut rows: Vec<(f32, f32, Vec<(f32, String)>)> = Vec::new();
+    for (center_y, x, height, text) in words {
+        let tolerance = (height * 0.60).max(5.0);
+        if let Some(row) = rows.iter_mut().rev().find(|row| (row.0 - center_y).abs() <= tolerance.max(row.1 * 0.60)) {
+            let n = row.2.len() as f32;
+            row.0 = (row.0 * n + center_y) / (n + 1.0);
+            row.1 = row.1.max(height);
+            row.2.push((x, text));
+        } else {
+            rows.push((center_y, height, vec![(x, text)]));
+        }
+    }
+    rows.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    let mut lines = Vec::with_capacity(rows.len());
+    for (_, _, mut row_words) in rows {
+        row_words.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        let row = row_words.into_iter().map(|(_, text)| text).collect::<Vec<_>>().join(" ");
+        if !row.trim().is_empty() { lines.push(row); }
     }
     Ok(lines.join("\n"))
 }

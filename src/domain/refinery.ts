@@ -39,7 +39,6 @@ export interface RefineryQueueObservation {
   materials: RefineryMaterialLine[];
   /** Total cost, if retained from the setup-stage OCR snapshot. */
   totalCostUec?: number | null;
-  rawOcrText?: string;
 }
 
 export interface RefineryQueue {
@@ -194,7 +193,6 @@ export function applyRefinerySnapshot(
       durationSeconds: remainingSeconds,
       status: "processing",
       materials: copyMaterials(row.materials),
-      rawOcrText: row.rawOcrText,
     };
     activity.queues.push(queue);
     activity.activeWorkOrders[workOrderNumber] = queue.id;

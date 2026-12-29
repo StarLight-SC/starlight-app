@@ -5,8 +5,10 @@ export interface RefineryMaterialLine {
   material: string;
   /** Displayed material quality. */
   quality: number | null;
-  /** Original amount read from the refinery UI, in cSCU. */
+  /** Original amount read from the selection panel, in cSCU. */
   quantityCscu?: number | null;
+  /** Selection amount normalized to SCU (cSCU / 10). */
+  quantityScu?: number | null;
   /** Expected refined yield retained for legacy OCR layouts. */
   yieldScu: number | null;
   /** Remaining amount shown in TO DO, normalized to SCU. */
@@ -18,7 +20,7 @@ export interface RefineryMaterialLine {
   toDoCscu?: number | null;
   doneCscu?: number | null;
   /** Separate refinery rows for the same material, split by quality. */
-  qualityBreakdown?: Array<{ quality: number | null; quantityCscu?: number | null; yieldScu: number | null; toDo: number | null; done: number | null; yieldCscu?: number | null; toDoCscu?: number | null; doneCscu?: number | null }>;
+  qualityBreakdown?: Array<{ quality: number | null; quantityCscu?: number | null; quantityScu?: number | null; yieldScu: number | null; toDo: number | null; done: number | null; yieldCscu?: number | null; toDoCscu?: number | null; doneCscu?: number | null }>;
 }
 
 export interface RefineryQueueObservation {

@@ -29,16 +29,22 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
     if (!material) return;
     const key = normalizeMaterial(material);
     const existing = grouped.get(key);
-    // Current selection screen: QUALITY, AMOUNT (cSCU), YIELD. Production is not stored for display.
+    // Selection panel: QUALITY, AMOUNT (cSCU), EXPECTED PRODUCTION (cSCU).
+    // The game's input amount uses 10 cSCU per SCU; produced yield uses 100 cSCU per SCU.
     if (values.length === 3) {
-      const [quality, quantityCscu] = values;
-      const row = { quality, quantityCscu, yieldScu: null, toDo: null, done: null };
+      const [quality, quantityCscu, producedCscu] = values;
+      const quantityScu = quantityCscu / 10;
+      const yieldScu = producedCscu / 100;
+      const row = { quality, quantityCscu, quantityScu, yieldScu, toDo: null, done: null, yieldCscu: producedCscu };
       if (existing) {
-        existing.qualityBreakdown = [...(existing.qualityBreakdown ?? [{ quality: existing.quality, quantityCscu: existing.quantityCscu, yieldScu: existing.yieldScu, toDo: existing.toDo, done: existing.done }]), row];
+        existing.qualityBreakdown = [...(existing.qualityBreakdown ?? [{ quality: existing.quality, quantityCscu: existing.quantityCscu, quantityScu: existing.quantityScu, yieldScu: existing.yieldScu, toDo: existing.toDo, done: existing.done, yieldCscu: existing.yieldCscu }]), row];
         existing.quality = null;
         existing.quantityCscu = (existing.quantityCscu ?? 0) + quantityCscu;
+        existing.quantityScu = (existing.quantityScu ?? 0) + quantityScu;
+        existing.yieldScu = (existing.yieldScu ?? 0) + yieldScu;
+        existing.yieldCscu = (existing.yieldCscu ?? 0) + producedCscu;
       } else {
-        grouped.set(key, { material, quality, quantityCscu, yieldScu: null, toDo: null, done: null });
+        grouped.set(key, { material, quality, quantityCscu, quantityScu, yieldScu, toDo: null, done: null, yieldCscu: producedCscu });
       }
       return;
     }

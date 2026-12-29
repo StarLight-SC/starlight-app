@@ -107,10 +107,10 @@ describe("refinery OCR text parser", () => {
     const result = parseRefineryOcrText(capture);
     expect(result).toMatchObject({ workOrderNumber: "03", processing: true, timerText: "17m 20s", method: "Intercambio de Ferron", totalCostUec: 162 });
     expect(result?.materials).toHaveLength(3);
-    expect(result?.materials[0]).toMatchObject({ material: "LARANITE (C.)", quantityCscu: 50 });
-    expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO (M.)", quantityCscu: 526, quality: null });
+    expect(result?.materials[0]).toMatchObject({ material: "LARANITE (C.)", quantityCscu: 50, quantityScu: 5, yieldScu: 0.22 });
+    expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO (M.)", quantityCscu: 526, quantityScu: 52.6, yieldScu: 2.36, quality: null });
     expect(result?.materials[1].qualityBreakdown?.map(row => row.quality)).toEqual([363, 530]);
-    expect(Math.round((result?.materials[1].quantityCscu ?? 0) / 100)).toBe(5);
+    expect(result?.materials[2]).toMatchObject({ material: "MATERIAL INERTE", quantityCscu: 238, quantityScu: 23.8, yieldScu: 0 });
     expect(result?.materials[2]).toMatchObject({ material: "MATERIAL INERTE", quantityCscu: 238 });
     expect(result?.rawOcrText).toContain("MATERIALES SELECCIONADOS");
   });

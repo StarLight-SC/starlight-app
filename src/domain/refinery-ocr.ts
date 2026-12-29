@@ -27,6 +27,8 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
   const addRow = (rawName: string, values: number[]) => {
     const material = rawName.replace(/^(?:(?:CALIDAD|QUALITY|CANTIDAD|QUANT(?:ITY)?|PRODUC(?:IR)?|YIELD|REFINA)\s+)+/i, "").replace(/\s*\[(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\]$/i, "").replace(/\s+/g, " ").trim();
     if (!material) return;
+    // Inert material is refinery waste/capacity usage, not a processable ore.
+    if (/^(?:MATERIAL\s+INERTE|INERT\s+MATERIAL)$/i.test(material)) return;
     const key = normalizeMaterial(material);
     const existing = grouped.get(key);
     // Selection panel: QUALITY, AMOUNT (cSCU), EXPECTED PRODUCTION (cSCU).
@@ -60,7 +62,7 @@ function parseMaterials(joined: string, lines: string[]): RefineryMaterialLine[]
       if (existing) {
         existing.qualityBreakdown = [...(existing.qualityBreakdown ?? [{ quality: existing.quality, yieldScu: existing.yieldScu, toDo: existing.toDo, done: existing.done, yieldCscu: existing.yieldCscu, toDoCscu: existing.toDoCscu, doneCscu: existing.doneCscu }]), row];
         existing.quality = null;
-        existing.yieldScu = (existing.yieldScu ?? 0) + yieldScu;
+        existing.yieldScu = Math.round(((existing.yieldScu ?? 0) + yieldScu) * 100) / 100;
         existing.toDo = Math.round(((existing.toDo ?? 0) + toDo) * 100) / 100;
         existing.done = Math.round(((existing.done ?? 0) + done) * 100) / 100;
         existing.yieldCscu = (existing.yieldCscu ?? 0) + yieldCscu;

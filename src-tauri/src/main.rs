@@ -177,7 +177,10 @@ fn recognize_refinery_image(
     // Windows OCR may return those columns as separate text lines.
     let ocr_lines = result.Lines().map_err(|e| e.to_string())?;
     let count = ocr_lines.Size().map_err(|e| e.to_string())?;
-    let mut words: Vec<(f32, f32, f32, String)> = Vec::new();
+    // Keep each OCR word's full bounding box. The OCR engine's own line
+    // grouping is unreliable on the refinery table: columns can be returned
+    // as separate lines even when they share the same visual row.
+    let mut words: Vec<(f32, f32, f32, f32, String)> = Vec::new();
     for index in 0..count {
         let line = ocr_lines.GetAt(index).map_err(|e| e.to_string())?;
         let line_words = line.Words().map_err(|e| e.to_string())?;
@@ -187,28 +190,38 @@ fn recognize_refinery_image(
             let text = word.Text().map_err(|e| e.to_string())?.to_string();
             if text.trim().is_empty() { continue; }
             let rect = word.BoundingRect().map_err(|e| e.to_string())?;
-            words.push((rect.Y + rect.Height / 2.0, rect.X, rect.Height, text.trim().to_string()));
+            words.push((rect.Y, rect.Y + rect.Height, rect.X, rect.Height, text.trim().to_string()));
         }
     }
-    // Sort top-to-bottom, then left-to-right. Cluster words whose vertical
-    // centers overlap; this restores table rows even when OCR splits columns.
     words.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal)
-        .then_with(|| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal)));
-    let mut rows: Vec<(f32, f32, Vec<(f32, String)>)> = Vec::new();
-    for (center_y, x, height, text) in words {
-        let tolerance = (height * 0.60).max(5.0);
-        if let Some(row) = rows.iter_mut().rev().find(|row| (row.0 - center_y).abs() <= tolerance.max(row.1 * 0.60)) {
-            let n = row.2.len() as f32;
-            row.0 = (row.0 * n + center_y) / (n + 1.0);
-            row.1 = row.1.max(height);
-            row.2.push((x, text));
+        .then_with(|| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal)));
+
+    // Cluster by vertical-box overlap, not by OCR line index or fixed pixels.
+    // This adapts to UI scaling and keeps adjacent material rows separate.
+    // Word X coordinates are retained to rebuild every row left-to-right.
+    let mut rows: Vec<(f32, f32, f32, Vec<(f32, String)>)> = Vec::new();
+    for (top, bottom, x, height, text) in words {
+        let mut best: Option<(usize, f32)> = None;
+        for (row_index, row) in rows.iter().enumerate() {
+            let overlap = (bottom.min(row.1) - top.max(row.0)).max(0.0);
+            let overlap_ratio = overlap / height.min(row.2).max(1.0);
+            if overlap_ratio >= 0.35 && best.map(|(_, score)| overlap_ratio > score).unwrap_or(true) {
+                best = Some((row_index, overlap_ratio));
+            }
+        }
+        if let Some((row_index, _)) = best {
+            let row = &mut rows[row_index];
+            row.0 = row.0.min(top);
+            row.1 = row.1.max(bottom);
+            row.2 = row.2.max(height);
+            row.3.push((x, text));
         } else {
-            rows.push((center_y, height, vec![(x, text)]));
+            rows.push((top, bottom, height, vec![(x, text)]));
         }
     }
     rows.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
     let mut lines = Vec::with_capacity(rows.len());
-    for (_, _, mut row_words) in rows {
+    for (_, _, _, mut row_words) in rows {
         row_words.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         let row = row_words.into_iter().map(|(_, text)| text).collect::<Vec<_>>().join(" ");
         if !row.trim().is_empty() { lines.push(row); }

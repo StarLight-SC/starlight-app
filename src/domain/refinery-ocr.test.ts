@@ -53,11 +53,10 @@ describe("refinery OCR text parser", () => {
       totalCostUec: 162,
       location: "HUR-L2 ESTACIÓN FAITHFUL DREAM"
     });
-    expect(result?.materials).toHaveLength(3);
+    expect(result?.materials).toHaveLength(2);
     expect(result?.materials.map(row => row.material)).toEqual([
       "LARANITE (C.)",
-      "TUNGSTENO (M.)",
-      "MATERIAL INERTE"
+      "TUNGSTENO (M.)"
     ]);
     expect(result?.materials[1]).toMatchObject({ quality: null, quantityCscu: 526 });
     expect(result?.materials[1].qualityBreakdown?.map(row => [row.quality, row.quantityCscu])).toEqual([[363, 423], [530, 103]]);
@@ -106,12 +105,10 @@ describe("refinery OCR text parser", () => {
     const capture = "SELECCION DE PROCESAMIENTO RENDIMIENTO Y COSTOS Intercambio de Ferron RENDIMIENTO ALTO COSTE MODERADO MUY LENTO MATERIALES SELECCIONADOS CALIDAD CANTIDAD PRODUC REFINA LARANITE (C.) [FBR] 510 50 22 TUNGSTENO (M.) [FBR] 363 423 190 TUNGSTENO (M.) [FBR] 530 103 46 MATERIAL INERTE 0 238 0 PRECIO TOTAL 162.00 UEC PROCESANDO 03 TIEMPO DE 17m 20s";
     const result = parseRefineryOcrText(capture);
     expect(result).toMatchObject({ workOrderNumber: "03", processing: true, timerText: "17m 20s", method: "Intercambio de Ferron", totalCostUec: 162 });
-    expect(result?.materials).toHaveLength(3);
+    expect(result?.materials).toHaveLength(2);
     expect(result?.materials[0]).toMatchObject({ material: "LARANITE (C.)", quantityCscu: 50, quantityScu: 5, yieldScu: 0.22 });
     expect(result?.materials[1]).toMatchObject({ material: "TUNGSTENO (M.)", quantityCscu: 526, quantityScu: 52.6, yieldScu: 2.36, quality: null });
     expect(result?.materials[1].qualityBreakdown?.map(row => row.quality)).toEqual([363, 530]);
-    expect(result?.materials[2]).toMatchObject({ material: "MATERIAL INERTE", quantityCscu: 238, quantityScu: 23.8, yieldScu: 0 });
-    expect(result?.materials[2]).toMatchObject({ material: "MATERIAL INERTE", quantityCscu: 238 });
     expect(result?.rawOcrText).toContain("MATERIALES SELECCIONADOS");
   });
 

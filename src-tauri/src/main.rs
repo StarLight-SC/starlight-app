@@ -86,6 +86,34 @@ struct RefineryOcrState {
     config: Arc<Mutex<RefineryOcrConfig>>,
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RefineryOcrCapture {
+    text: String,
+    image_data_url: String,
+    frames_captured: usize,
+    frames_recognized: usize,
+    width: u32,
+    height: u32,
+    captured_at: String,
+}
+
+fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut encoded = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for chunk in bytes.chunks(3) {
+        let a = chunk[0] as u32;
+        let b = chunk.get(1).copied().unwrap_or(0) as u32;
+        let c = chunk.get(2).copied().unwrap_or(0) as u32;
+        let value = (a << 16) | (b << 8) | c;
+        encoded.push(TABLE[((value >> 18) & 0x3f) as usize] as char);
+        encoded.push(TABLE[((value >> 12) & 0x3f) as usize] as char);
+        encoded.push(if chunk.len() > 1 { TABLE[((value >> 6) & 0x3f) as usize] as char } else { '=' });
+        encoded.push(if chunk.len() > 2 { TABLE[(value & 0x3f) as usize] as char } else { '=' });
+    }
+    encoded
+}
+
 #[cfg(target_os = "windows")]
 #[derive(Default)]
 struct OcrCaptureBuffer {
@@ -327,7 +355,7 @@ fn merge_refinery_ocr_frames(frames: &[Vec<(f32, String)>]) -> String {
 }
 
 #[cfg(target_os = "windows")]
-fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
+fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<RefineryOcrCapture, String> {
     use windows::Media::Ocr::OcrEngine;
     use windows_capture::settings::{ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings, MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings};
 
@@ -352,6 +380,18 @@ fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
         thread::sleep(Duration::from_millis(20));
     };
     let _ = control.stop();
+
+    let frames_captured = captured_frames.len();
+    let (preview_width, preview_height, preview_pixels) = captured_frames.first().cloned()
+        .ok_or_else(|| "La captura terminó sin entregar fotogramas.".to_string())?;
+    let preview_rgba = image::RgbaImage::from_raw(preview_width, preview_height, preview_pixels)
+        .ok_or_else(|| "El fotograma capturado tiene dimensiones no válidas.".to_string())?;
+    let preview_image = image::DynamicImage::ImageRgba8(preview_rgba).thumbnail(1280, 720);
+    let mut preview_bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut preview_bytes, 72)
+        .encode_image(&preview_image)
+        .map_err(|error| format!("No se pudo preparar la vista previa de la captura: {error}"))?;
+    let image_data_url = format!("data:image/jpeg;base64,{}", encode_base64(&preview_bytes));
 
     let engine = OcrEngine::TryCreateFromUserProfileLanguages()
         .map_err(|e| format!("No se pudo iniciar Windows OCR: {e}"))?;
@@ -386,10 +426,18 @@ fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
     if merged.trim().is_empty() {
         return Err("Windows OCR no encontró texto legible en los fotogramas capturados.".into());
     }
-    Ok(merged)
+    Ok(RefineryOcrCapture {
+        text: merged,
+        image_data_url,
+        frames_captured,
+        frames_recognized: recognized_frames.len(),
+        width: preview_width,
+        height: preview_height,
+        captured_at: Utc::now().to_rfc3339(),
+    })
 }
 #[cfg(not(target_os = "windows"))]
-fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<String, String> {
+fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<RefineryOcrCapture, String> {
     Err("La lectura OCR nativa está disponible únicamente en Windows.".into())
 }
 
@@ -400,13 +448,25 @@ fn refinery_ocr_loop(app: AppHandle, running: Arc<AtomicBool>, config: Arc<Mutex
         let current = config.lock().map(|value| value.clone()).unwrap_or_default();
         if current.enabled {
             match capture_refinery_ocr(&current) {
-                Ok(text) => {
+                Ok(capture) => {
                     last_error.clear();
+                    let text = capture.text.clone();
+                    let _ = app.emit("refinery-ocr-capture", &capture);
                     if text != last_text {
                         last_text = text.clone();
                         let _ = app.emit("refinery-ocr-text", text);
                     }
-                    let _ = app.emit("refinery-ocr-status", "Captura OCR activa");
+                    let _ = app.emit(
+                        "refinery-ocr-status",
+                        format!(
+                            "Captura verificada · {}/{} fotogramas OCR · {}×{} · {}",
+                            capture.frames_recognized,
+                            capture.frames_captured,
+                            capture.width,
+                            capture.height,
+                            capture.captured_at
+                        ),
+                    );
                 }
                 Err(error) => {
                     if error != last_error {
@@ -428,7 +488,7 @@ fn get_refinery_ocr_config(state: State<'_, RefineryOcrState>) -> RefineryOcrCon
 }
 
 #[tauri::command]
-fn test_refinery_ocr(config: RefineryOcrConfig) -> Result<String, String> {
+fn test_refinery_ocr(config: RefineryOcrConfig) -> Result<RefineryOcrCapture, String> {
     capture_refinery_ocr(&config)
 }
 
@@ -1238,10 +1298,8 @@ fn main() {
                 if let Ok(saved) = std::fs::read(config_dir.join("refinery-ocr.json")) {
                     if let Ok(parsed) = serde_json::from_slice::<RefineryOcrConfig>(&saved) {
                         if let Ok(mut current) = ocr_config.lock() {
-                            // OCR must always start disabled; only the global shortcut may enable live capture.
-                            let mut startup_config = parsed;
-                            startup_config.enabled = false;
-                            *current = startup_config;
+                            // Resume automatic capture when the user explicitly left it enabled.
+                            *current = parsed;
                         }
                     }
                 }

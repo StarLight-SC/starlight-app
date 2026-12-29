@@ -5,7 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { register, unregister } from "@tauri-apps/plugin-global-shortcut";
 import { parseCommerceLine, ACTIVITY_CATEGORIES, type ActivityCategory, type CommerceEvent } from "../domain/commerce";
 import { UpdateNotice } from "./UpdateNotice";
-import { applyRefinerySnapshot, getRefineryRemainingSeconds, type RefineryActivity, type RefineryQueue } from "../domain/refinery";
+import { applyRefinerySnapshot, getRefineryRemainingSeconds, type RefineryActivity } from "../domain/refinery";
 import { parseRefineryOcrText } from "../domain/refinery-ocr";
 
 type LogLinePayload = { line: string; line_number: number };
@@ -42,7 +42,7 @@ export function App() {
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
   const [gameWindowStatus, setGameWindowStatus] = useState("Buscando StarCitizen.exe…");
   const [refineryClock, setRefineryClock] = useState(Date.now());
-  const [showRefineryTimerTest, setShowRefineryTimerTest] = useState(false);
+  const [demoStartedAt] = useState(() => Date.now());
   const [refineryActivity, setRefineryActivity] = useState<RefineryActivity | null>(() => {
     try { return JSON.parse(localStorage.getItem("starlight.refineryActivity") ?? "null") as RefineryActivity | null; }
     catch { return null; }
@@ -575,8 +575,8 @@ export function App() {
       </section>
       {section === "dashboard" && <section className="intro"><span className="eyebrow">CENTRO DE ACTIVIDAD</span><h2>Actividad reciente</h2><p>Todas las transacciones detectadas en Game.log. Clasifica cada registro desde el desplegable solo si quieres compartirlo en una actividad.</p></section>}
       {section !== "dashboard" && <section className="intro section-intro"><span className="eyebrow">ACTIVIDAD CLASIFICADA</span><h2>{navItems.find(item => item.value === section)?.label}</h2><p>Registros asignados a esta actividad.</p></section>}
-      {section === "mineria_espacial" && (refineryActivity || showRefineryTimerTest) && <section className="panel refinery-activity-panel">
-        <div className="panel-heading"><div><h3>ACTIVIDAD DE REFINADO</h3><p>{refineryActivity?.queues.length ?? 0} colas · sesión {refineryActivity?.status === "closed" ? "cerrada" : "abierta"}</p></div><div className="refinery-panel-actions"><span className="refinery-session-state">{refineryActivity?.status === "closed" ? "SESIÓN FINALIZADA" : "SESIÓN EN CURSO"}</span><button type="button" className="refinery-test-button" onClick={() => setShowRefineryTimerTest(value => !value)}>{showRefineryTimerTest ? "OCULTAR PRUEBA" : "PROBAR TEMPORIZADOR"}</button></div></div>
+      {section === "mineria_espacial" && <section className="panel refinery-activity-panel">
+        <div className="panel-heading"><div><h3>ACTIVIDAD DE REFINADO</h3><p>{refineryActivity ? `${refineryActivity.queues.length} colas · sesión ${refineryActivity.status === "closed" ? "cerrada" : "abierta"}` : "Vista de ejemplo basada en la lectura OCR"}</p></div><span className="refinery-session-state">{refineryActivity?.status === "closed" ? "SESIÓN FINALIZADA" : "SESIÓN EN CURSO"}</span></div>
         {refineryActivity?.queues.map(queue => {
           const remaining = getRefineryRemainingSeconds(queue, refineryClock);
           const expired = queue.status === "processing" && remaining <= 0;
@@ -592,19 +592,27 @@ export function App() {
             </div>
           </article>;
         })}
-        {showRefineryTimerTest && (() => {
-          const demoDuration = 90;
-          const demoRemaining = Math.max(0, demoDuration - (Math.floor(refineryClock / 1000) % 120));
-          const demoProgress = Math.min(100, (demoDuration - demoRemaining) / demoDuration * 100);
-          const demoExpired = demoRemaining === 0;
+        {!refineryActivity && (() => {
+          const elapsed = Math.max(0, Math.floor((refineryClock - demoStartedAt) / 1000));
+          const duration = 30 * 60;
+          const remaining = Math.max(0, 16 * 60 + 51 - elapsed);
+          const progress = Math.min(100, Math.max(0, ((duration - remaining) / duration) * 100));
+          const expired = remaining === 0;
           return <article className="refinery-queue-record refinery-queue-demo">
-            <div className="refinery-queue-heading"><strong>VISTA DE PRUEBA · NO SE GUARDA</strong><span className={demoExpired ? "queue-state is-expired" : "queue-state is-processing"}>{demoExpired ? "TIEMPO AGOTADO · PENDIENTE DE RECOGIDA" : "PROCESANDO · SIMULACIÓN"}</span></div>
-            <div className="refinery-countdown-row"><strong>{formatRefineryCountdown(demoRemaining)}</strong><span>Temporizador simulado · 90 segundos</span></div>
-            <div className="refinery-progress-track" role="progressbar" aria-label="Progreso de prueba" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(demoProgress)}><span style={{ width: demoProgress + "%" }} /></div>
-            <p className="refinery-demo-note">Esta vista es únicamente visual. No crea una cola real, no modifica el historial y no se envía a la web.</p>
+            <div className="refinery-queue-heading"><strong>COLA 1 · WORK ORDER 1</strong><span className={expired ? "queue-state is-expired" : "queue-state is-processing"}>{expired ? "TIEMPO AGOTADO · PENDIENTE DE RECOGIDA" : "PROCESANDO"}</span></div>
+            <div className="refinery-countdown-row"><strong>{formatRefineryCountdown(remaining)}</strong><span>TIEMPO RESTANTE</span><small>{Math.round(progress)}% · progreso visual de ejemplo</small></div>
+            <div className="refinery-progress-track" role="progressbar" aria-label="Progreso de la muestra OCR" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}><span style={{ width: progress + "%" }} /></div>
+            <div className="refinery-queue-meta"><span>HUR-L2 · ESTACIÓN FAITHFUL DREAM</span><span>Método no reconocido por OCR</span><span>Lectura OCR de ejemplo</span></div>
+            <div className="refinery-material-table"><div className="refinery-material-row refinery-material-header"><span>MATERIAL</span><span>CALIDAD</span><span>PRODUCCIÓN</span><span>PENDIENTE</span><span>HECHO</span></div>
+              <div className="refinery-material-row"><strong>LARANITE</strong><span>FBR · 510</span><span>22 SCU</span><span>23</span><span>0</span></div>
+              <div className="refinery-material-row"><strong>TUNGSTENO</strong><span>FBR · 363 / 530</span><span>236 SCU</span><span>236</span><span>2</span></div>
+            </div>
+            <p className="refinery-demo-note">Muestra visual construida con la lectura OCR facilitada. La barra usa una duración ilustrativa de 30 minutos; el tiempo restante inicial (16:51), la ubicación y los materiales proceden de la captura. No crea ni guarda una actividad real.</p>
           </article>;
         })()}
       </section>}
+
+      <section className="panel activity-panel">
         <div className="panel-heading">
           <div><h3>{section === "dashboard" ? "TRANSACCIONES DETECTADAS" : "REGISTROS DE ACTIVIDAD"}</h3><p>Historial local · últimos 7 días</p>
 

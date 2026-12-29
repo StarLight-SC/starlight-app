@@ -355,16 +355,14 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .refinery-material-header{color:#d99a54;font-size:9px;font-weight:700;letter-spacing:.6px}
 @media(max-width:700px){.refinery-material-row{grid-template-columns:minmax(130px,1.3fr) repeat(4,minmax(68px,1fr));gap:6px}}
 
-/* Temporizador persistente de las colas de refinería */
-.refinery-panel-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
-.refinery-test-button{padding:7px 10px;border:1px solid #8a5a31;border-radius:5px;background:#21180f;color:#e8b477;font-size:9px;font-weight:800;letter-spacing:.06em;cursor:pointer}
-.refinery-test-button:hover{background:#382416;border-color:#d58b3e}
-.refinery-countdown-row{display:flex;align-items:baseline;gap:10px;margin:12px 0 8px}
+
+/* Temporizador de colas de refinería */
+.refinery-countdown-row{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:12px 0 8px}
 .refinery-countdown-row strong{color:#f0b36e;font:700 25px/1.1 Consolas,monospace;letter-spacing:1px;font-variant-numeric:tabular-nums}
 .refinery-countdown-row span{color:#929ba4;font-size:9px;font-weight:800;letter-spacing:.1em}
+.refinery-countdown-row small{color:#a7a09a;font-size:10px}
 .refinery-progress-track{height:8px;overflow:hidden;border:1px solid #39332d;border-radius:20px;background:#080a0b}
 .refinery-progress-track>span{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#9b5524,#e8a052);box-shadow:0 0 9px #dc8c3d66;transition:width .25s linear}
 .queue-state.is-expired{color:#f0a15e}
 .refinery-demo-note{margin:10px 0 0;color:#8f9aa3;font-size:10px;line-height:1.5}
 .refinery-queue-demo{border-style:dashed;border-color:#8a5a31}
-@media(max-width:620px){.refinery-panel-actions{justify-content:flex-start}.refinery-countdown-row{flex-wrap:wrap}}

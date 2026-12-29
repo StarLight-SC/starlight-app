@@ -6,7 +6,7 @@ import { register, unregister } from "@tauri-apps/plugin-global-shortcut";
 import { parseCommerceLine, ACTIVITY_CATEGORIES, type ActivityCategory, type CommerceEvent } from "../domain/commerce";
 import { UpdateNotice } from "./UpdateNotice";
 import { applyRefinerySnapshot, getRefineryRemainingSeconds, type RefineryActivity } from "../domain/refinery";
-import { parseRefineryOcrText } from "../domain/refinery-ocr";
+import { parseRefineryOcrText, parseRefinerySetupSnapshot } from "../domain/refinery-ocr";
 
 type LogLinePayload = { line: string; line_number: number };
 type VerifiedCommercePayload = { line: string; line_number: number; location: string | null };
@@ -157,8 +157,39 @@ export function App() {
         unlisten.push(await listen<string>("refinery-ocr-status", ({ payload }) => { if (active) setRefineryOcrStatus(payload); }));
         unlisten.push(await listen<string>("refinery-ocr-text", ({ payload }) => {
           if (!active) return;
+          const setup = parseRefinerySetupSnapshot(payload);
+          if (setup) {
+            localStorage.setItem("starlight.refinerySetupSnapshot", JSON.stringify(setup));
+            return;
+          }
           const observation = parseRefineryOcrText(payload);
-          if (observation) setRefineryActivity(current => applyRefinerySnapshot(current, [observation]));
+          if (observation) {
+            try {
+              const saved = JSON.parse(localStorage.getItem("starlight.refinerySetupSnapshot") ?? "null") as ReturnType<typeof parseRefinerySetupSnapshot>;
+              if (saved && (!saved.location || !observation.location || saved.location.toLocaleLowerCase() === observation.location.toLocaleLowerCase())) {
+                observation.method = saved.method;
+                observation.selectedShip = saved.selectedShip;
+                observation.totalCostUec = saved.totalCostUec;
+                observation.materials = observation.materials.map(live => {
+                  const configured = saved.materials.find(item => item.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase() === live.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase());
+                  if (!configured) return live;
+                  const configuredGrades = configured.qualityBreakdown ?? [{ quality: configured.quality, quantityCscu: configured.quantityCscu, quantityScu: configured.quantityScu, yieldScu: configured.yieldScu, toDo: null, done: null, yieldCscu: configured.yieldCscu }];
+                  const liveGrades = live.qualityBreakdown ?? [{ quality: live.quality, quantityCscu: live.quantityCscu, quantityScu: live.quantityScu, yieldScu: live.yieldScu, toDo: live.toDo, done: live.done, yieldCscu: live.yieldCscu, toDoCscu: live.toDoCscu, doneCscu: live.doneCscu }];
+                  const merged = liveGrades.map(grade => {
+                    const source = configuredGrades.find(item => item.quality === grade.quality);
+                    return source ? { ...grade, quantityCscu: source.quantityCscu, quantityScu: source.quantityScu, yieldScu: source.yieldScu, yieldCscu: source.yieldCscu } : grade;
+                  });
+                  const totalQuantityCscu = merged.reduce((sum, item) => sum + (item.quantityCscu ?? 0), 0);
+                  return { ...live, quantityCscu: totalQuantityCscu || null, quantityScu: totalQuantityCscu ? Math.round(totalQuantityCscu / 10 * 100) / 100 : null,
+                    yieldCscu: merged.reduce((sum, item) => sum + (item.yieldCscu ?? 0), 0),
+                    yieldScu: Math.round(merged.reduce((sum, item) => sum + (item.yieldScu ?? 0), 0) * 100) / 100,
+                    qualityBreakdown: merged };
+                });
+                localStorage.removeItem("starlight.refinerySetupSnapshot");
+              }
+            } catch { /* Ignore an invalid staged setup snapshot; live OCR remains usable. */ }
+            setRefineryActivity(current => applyRefinerySnapshot(current, [observation]));
+          }
         }));
         const status = await invoke<MonitorStatus>("get_monitor_status");
         if (!active) return;

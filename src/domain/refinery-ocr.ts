@@ -126,6 +126,31 @@ function makeFallbackOrderId(location: string | null, materials: RefineryMateria
   return `OCR-${(hash >>> 0).toString(16).toUpperCase()}`;
 }
 
+
+export interface RefinerySetupSnapshot {
+  method: string | null;
+  selectedShip: string | null;
+  location: string | null;
+  totalCostUec: number | null;
+  materials: RefineryMaterialLine[];
+  capturedAt: string;
+}
+
+/** Captures configuration-only data without creating a live Work Order. */
+export function parseRefinerySetupSnapshot(text: string): RefinerySetupSnapshot | null {
+  const lines = text.split(/\\r?\\n/).map(cleanLine).filter(Boolean);
+  if (/^(?:\\/\\/\\s*)?(?:PROCESANDO|PROCESSING)\\b/im.test(text)) return null;
+  const materials = parseSelectedMaterials(lines);
+  const method = lines.find(line => /Intercambio\\s+de\\s+Ferron|Ferron\\s+Exchange/i.test(line))
+    ?.match(/Intercambio\\s+de\\s+Ferron|Ferron\\s+Exchange/i)?.[0] ?? null;
+  const selectedShip = extractSelectedShip(lines);
+  if (!materials.length || (!method && !selectedShip)) return null;
+  const costLine = lines.find(line => /PRECIO\\s+TOTAL|TOTAL\\s+PRICE/i.test(line));
+  const costMatch = costLine?.match(/(?:PRECIO\\s+TOTAL|TOTAL\\s+PRICE)\\s*:?\\s*([\\d.,]+)/i);
+  const totalCostUec = costMatch ? Number(costMatch[1].replace(/\\.(?=\\d{3}(?:\\D|$))/g, "").replace(",", ".")) : null;
+  return { method, selectedShip, location: extractLocation(lines), totalCostUec: Number.isFinite(totalCostUec) ? totalCostUec : null, materials, capturedAt: new Date().toISOString() };
+}
+
 /** Parses both the selection panel and the live processing panel. A queue is
  * emitted only for an explicit PROCESSING state with a valid countdown and
  * recognizable material rows. */

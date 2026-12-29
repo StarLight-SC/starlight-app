@@ -12,7 +12,7 @@ function parseTimer(text: string) {
 function round2(value: number) { return Math.round(value * 100) / 100; }
 
 function canonicalMaterial(value: string) {
-  const name = value.replace(/\[[^\]]*\]/g, " ").replace(/\bC?(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\]?/gi, " ").replace(/\([^)]*\)/g, " ").replace(/[()[\]{}]/g, " ").replace(/\s+/g, " ").trim();
+  const name = value.replace(/\[[^\]]*\]/g, " ").replace(/\bC?(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\]?/gi, " ").replace(/[()[\]{}]/g, " ").replace(/\s+/g, " ").trim();
   const normalized = normalizeMaterial(name);
   const known: Array<[RegExp, string]> = [[/^(?:u?minio|aluminio|aluminum)$/, "ALUMINIO"], [/^corundum(?: i)?$/, "CORUNDUM"], [/^oro(?: m)?$/, "ORO"], [/^cobre(?: m)?$/, "COBRE"], [/^laranite$/, "LARANITE"], [/^taranite$/, "TARANITE"], [/^tungsteno$/, "TUNGSTENO"]];
   return known.find(([pattern]) => pattern.test(normalized))?.[1] ?? name.toLocaleUpperCase();

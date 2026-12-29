@@ -571,7 +571,7 @@ export function App() {
             const current = refineryOcrConfigRef.current;
             const nextEnabled = !current.enabled;
             const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", {
-              config: { enabled: nextEnabled, displayIndex: current.displayIndex, intervalMs: current.intervalMs, executablePath: current.executablePath }
+              config: { enabled: nextEnabled, displayIndex: current.displayIndex, intervalMs: current.intervalMs, executablePath: current.executablePath, regions: current.regions }
             });
             setRefineryOcrConfig(value => ({ ...saved, shortcut: value.shortcut }));
             setRefineryOcrStatus(saved.enabled ? "Detección de refinería activada mediante atajo global." : "Detección de refinería desactivada mediante atajo global.");
@@ -615,7 +615,8 @@ export function App() {
           enabled,
           displayIndex: refineryOcrConfig.displayIndex,
           intervalMs: refineryOcrConfig.intervalMs,
-          executablePath: refineryOcrConfig.executablePath
+          executablePath: refineryOcrConfig.executablePath,
+          regions: refineryOcrConfig.regions
         }
       });
       setRefineryOcrConfig(current => ({ ...saved, shortcut: current.shortcut }));

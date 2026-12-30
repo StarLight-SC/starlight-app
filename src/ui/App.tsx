@@ -199,14 +199,12 @@ export function App() {
           const setup = parseRefinerySetupSnapshot(payload);
           const snapshotsKey = "starlight.refinerySetupSnapshots";
           if (setup) {
+            const identifiedSetup = { ...setup, operationId: setup.operationId ?? crypto.randomUUID() };
             const complete = Boolean(
-              setup.location?.trim() &&
-              setup.selectedShip?.trim() &&
-              setup.method?.trim() &&
-              setup.totalCostUec !== null &&
-              Number.isFinite(setup.totalCostUec) &&
-              setup.materials.length > 0 &&
-              setup.materials.every(item => item.material.trim() && (item.qualityBreakdown?.length
+              identifiedSetup.totalCostUec !== null &&
+              Number.isFinite(identifiedSetup.totalCostUec) &&
+              identifiedSetup.materials.length > 0 &&
+              identifiedSetup.materials.every(item => item.material.trim() && (item.qualityBreakdown?.length
                 ? item.qualityBreakdown.every(grade => grade.quality != null && grade.quantityCscu != null)
                 : item.quality != null && item.quantityCscu != null))
             );
@@ -229,8 +227,8 @@ export function App() {
                 grades: material.qualityBreakdown ?? [{ quality: material.quality, quantityCscu: material.quantityCscu }]
               }))
             });
-            if (!snapshots.some(item => item && signature(item) === signature(setup))) {
-              snapshots.push(setup);
+            if (!snapshots.some(item => item && signature(item) === signature(identifiedSetup))) {
+              snapshots.push(identifiedSetup);
               // Retain a bounded history so periodic OCR cannot overwrite the
               // quote needed by a later confirmed queue.
               snapshots = snapshots.slice(-20);
@@ -263,9 +261,11 @@ export function App() {
             pendingRefineryQueueTimers.delete(timerKey);
             if (!active) return;
 
-          const existingQueue = refineryActivityRef.current?.queues.some(queue =>
+          const existingQueueRecord = refineryActivityRef.current?.queues.find(queue =>
             queue.workOrderNumber === observation.workOrderNumber
-          ) === true;
+          );
+          const existingQueue = Boolean(existingQueueRecord);
+          if (existingQueueRecord?.operationId) observation.operationId = existingQueueRecord.operationId;
           let stagedSetup: ReturnType<typeof parseRefinerySetupSnapshot> = null;
           let snapshots: NonNullable<ReturnType<typeof parseRefinerySetupSnapshot>>[] = [];
           try {
@@ -298,6 +298,7 @@ export function App() {
 
           let usedSetup = false;
           if (stagedSetup) {
+            observation.operationId = stagedSetup.operationId ?? crypto.randomUUID();
             observation.method = stagedSetup.method ?? observation.method;
             observation.selectedShip = stagedSetup.selectedShip ?? observation.selectedShip;
             observation.totalCostUec = stagedSetup.totalCostUec ?? observation.totalCostUec;

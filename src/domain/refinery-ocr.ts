@@ -194,3 +194,111 @@ export function parseRefineryOcrText(text: string): RefineryQueueObservation | n
     totalCostUec: Number.isFinite(totalCostUec) ? totalCostUec : null,
   };
 }
+
+
+function normalizedOcrLines(text: string): string[] {
+  return text.split(/\\r?\\n/)
+    .map(line => line.replace(/^\\[[^\\]]+\\]\\s*/, "").replace(/^\\/\\/\\s*/, "").trim())
+    .filter(Boolean);
+}
+
+function extractTimerAcrossLines(lines: string[]): string | null {
+  const joined = lines.join(" ").replace(/\\s+/g, " ");
+  const match = joined.match(/(?:TIEMPO\\s+(?:DE|RESTANTE)|TIME\\s+REMAINING)[\\s:]*((?:\\d{1,2}h\\s*)?(?:\\d{1,2}m\\s*)?\\d{1,2}s|\\d{1,3}:\\d{2}(?::\\d{2})?)/i);
+  return match?.[1]?.trim() ?? parseTimer(joined);
+}
+
+function parseFragmentedSetupMaterials(text: string): RefineryMaterialLine[] {
+  const lines = normalizedOcrLines(text);
+  const joined = lines.join(" ").replace(/\\s+/g, " ");
+  const start = joined.search(/MATERIALES?\\s+SELECCIONADOS?/i);
+  if (start < 0) return parseSelectedMaterials(lines);
+  const body = joined.slice(start).replace(/^MATERIALES?\\s+SELECCIONADOS?\\s*/i, "");
+  const anchors = [
+    { re: /(?:CORUNDUM|UNDUM)(?:\\s*\\([^)]*\\))?/gi, name: "CORUNDUM" },
+    { re: /(?:ALUMINIO|ALUMINUM|LIMINIO)(?:\\s*\\([^)]*\\))?/gi, name: "ALUMINIO" },
+    { re: /TUNGSTENO|TUNGSTEN/gi, name: "TUNGSTENO" },
+    { re: /LARANITE/gi, name: "LARANITE" },
+    { re: /TARANITE/gi, name: "TARANITE" },
+    { re: /QUANTANIUM/gi, name: "QUANTANIUM" },
+    { re: /COBRE|COPPER/gi, name: "COBRE" },
+    { re: /ORO|GOLD/gi, name: "ORO" }
+  ];
+  const found: Array<{ index:number; end:number; name:string }> = [];
+  for (const anchor of anchors) {
+    for (const match of body.matchAll(anchor.re)) {
+      if (match.index !== undefined) found.push({index:match.index,end:match.index+match[0].length,name:anchor.name});
+    }
+  }
+  found.sort((a,b)=>a.index-b.index);
+  const grouped = new Map<string, RefineryMaterialLine>();
+  for (let i=0;i<found.length;i++) {
+    const item=found[i], segment=body.slice(item.end,found[i+1]?.index ?? body.length);
+    const nums=[...segment.matchAll(/\\b(\\d{1,4}|[oO]\\d{2})\\b/g)].map(m=>Number(m[1].replace(/^o/i,"0")));
+    if(nums.length<2) continue;
+    const quality=nums[0], quantity=nums[1], produced=nums[2] ?? null;
+    if(quality<1 || quality>1000 || /MATERIAL INERTE/i.test(body.slice(item.index, item.end))) continue;
+    const key=normalizeMaterial(item.name), prior=grouped.get(key);
+    const grade={quality,quantityCscu:quantity,quantityScu:round2(quantity/10),yieldScu:produced==null?null:round2(produced/100),toDo:null,done:null,yieldCscu:produced};
+    if(!prior) grouped.set(key,{material:item.name,quality,quantityCscu:quantity,quantityScu:grade.quantityScu,yieldScu:grade.yieldScu,yieldCscu:produced,toDo:null,done:null});
+    else {
+      const grades=prior.qualityBreakdown ?? [{quality:prior.quality,quantityCscu:prior.quantityCscu,quantityScu:prior.quantityScu,yieldScu:prior.yieldScu,toDo:null,done:null,yieldCscu:prior.yieldCscu}];
+      grades.push(grade); prior.qualityBreakdown=grades; prior.quality=null;
+      prior.quantityCscu=grades.reduce((sum,row)=>sum+(row.quantityCscu??0),0);
+      prior.quantityScu=round2(prior.quantityCscu/10);
+      prior.yieldCscu=grades.every(row=>row.yieldCscu==null)?null:grades.reduce((sum,row)=>sum+(row.yieldCscu??0),0);
+      prior.yieldScu=prior.yieldCscu==null?null:round2(prior.yieldCscu/100);
+    }
+  }
+  return [...grouped.values()];
+}
+
+export interface ConsolidatedRefineryOcrResult {
+  observation: RefineryQueueObservation;
+  setup: RefinerySetupSnapshot | null;
+  confirmedMaterials: RefineryMaterialLine[];
+  warnings: string[];
+}
+
+/** Reads both screenshots independently, then reconciles them into one Work Order result. */
+export function reconcileRefineryOcr(setupText: string, confirmedText: string): ConsolidatedRefineryOcrResult | null {
+  const setupLines=normalizedOcrLines(setupText);
+  const confirmedLines=normalizedOcrLines(confirmedText);
+  const combinedLines=[...setupLines,...confirmedLines];
+  const setupMaterials=parseFragmentedSetupMaterials(setupText);
+  const setupMethod=combinedLines.find(line=>/Intercambio\\s+de\\s+Ferron|Ferron\\s+Exchange/i.test(line))?.match(/Intercambio\\s+de\\s+Ferron|Ferron\\s+Exchange/i)?.[0] ?? null;
+  const setupShip=combinedLines.find(line=>/PROSPECTOR/i.test(line))?.match(/(?:MISC\\s+)?PROSPECTOR/i)?.[0] ?? null;
+  const location=extractLocation(combinedLines);
+  const costJoined=combinedLines.join(" ").replace(/\\s+/g," ");
+  const costMatch=costJoined.match(/(?:PRECIO\\s+TOTAL|PRRCIO\\s+TOTAL|TOTAL\\s+PRICE)[\\s:]*(\\d+[.,]\\d+)/i);
+  const cost=costMatch?Number(costMatch[1].replace(",", ".")):null;
+  const confirmedJoined=confirmedLines.join(" ").replace(/\\s+/g," ");
+  const confirmedNames=[...confirmedJoined.matchAll(/CORUNDUM|UNDUM|ALUMINIO|ALUMINUM|LIMINIO|TUNGSTENO|TUNGSTEN|LARANITE|TARANITE|QUANTANIUM|COBRE|COPPER|ORO|GOLD/gi)].map(m=>canonicalMaterial(m[0]));
+  const uniqueConfirmed=[...new Set(confirmedNames)];
+  const materials=setupMaterials.length?setupMaterials:parseSelectedMaterials(setupLines);
+  const reconciled=materials.map(material=>{
+    const matched=uniqueConfirmed.find(name=>normalizeMaterial(name)===normalizeMaterial(material.material) ||
+      (name==="CORUNDUM" && /^(?:UNDUM|CORUNDUM)$/i.test(material.material)) ||
+      (name==="ALUMINIO" && /^(?:LIMINIO|ALUMINIO|ALUMINUM)$/i.test(material.material)));
+    return matched?{...material,material:matched}:material;
+  });
+  const timer=extractTimerAcrossLines(confirmedLines) ?? extractTimerAcrossLines(setupLines);
+  const processing=/PROCESANDO|PROCESSING/i.test(confirmedJoined) || /PROCESANDO|PROCESSING/i.test(setupLines.join(" "));
+  const warnings:string[]=[];
+  if(!setupMaterials.length) warnings.push("No se pudieron reconstruir filas de materiales desde la captura de configuración.");
+  if(!uniqueConfirmed.length) warnings.push("La captura de cola no aportó nombres de materiales reconocibles.");
+  if(!timer) warnings.push("No se detectó temporizador en ninguna captura.");
+  if(!processing) warnings.push("No se detectó estado de procesamiento; se conserva la información disponible sin inventar el estado.");
+  if(!reconciled.length) return null;
+  const explicit=extractWorkOrderNumber(combinedLines);
+  const workOrderNumber=explicit ?? makeFallbackOrderId(location,reconciled);
+  return {
+    observation:{
+      workOrderNumber,processing,timerText:timer ?? "NO DISPONIBLE",method:setupMethod,location,selectedShip:setupShip,
+      materials:reconciled,totalCostUec:cost!==null&&Number.isFinite(cost)?cost:null
+    },
+    setup:setupMaterials.length?{method:setupMethod,selectedShip:setupShip,location,totalCostUec:cost!==null&&Number.isFinite(cost)?cost:null,materials:setupMaterials,capturedAt:new Date().toISOString()}:null,
+    confirmedMaterials:uniqueConfirmed.map(material=>({material,quality:null,quantityCscu:null,quantityScu:null,yieldScu:null,yieldCscu:null,toDo:null,done:null})),
+    warnings
+  };
+}

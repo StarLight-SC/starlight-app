@@ -187,7 +187,7 @@ export function parseRefinerySetupSnapshot(text: string): RefinerySetupSnapshot 
   const method = lines.find(line => /Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i.test(line))
     ?.match(/Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i)?.[0] ?? null;
   const selectedShip = extractSelectedShip(lines);
-  if (!materials.length || (!method && !selectedShip)) return null;
+  if (!materials.length) return null;
   const totalCostUec = extractRefineryTotalPrice(lines);
   if (totalCostUec == null || !Number.isFinite(totalCostUec)) return null;
   return { method, selectedShip, location: extractLocation(lines), totalCostUec, materials, capturedAt: new Date().toISOString() };

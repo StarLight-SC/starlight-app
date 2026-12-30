@@ -268,7 +268,9 @@ export function App() {
             if (!active) return;
 
           const existingQueueRecord = refineryActivityRef.current?.queues.find(queue =>
-            queue.workOrderNumber === observation.workOrderNumber
+            queue.workOrderNumber === observation.workOrderNumber &&
+            queue.status === "processing" &&
+            getRefineryRemainingSeconds(queue) > 0
           );
           const existingQueue = Boolean(existingQueueRecord);
           if (existingQueueRecord?.operationId) observation.operationId = existingQueueRecord.operationId;
@@ -286,6 +288,10 @@ export function App() {
             // Do not reject a valid quote for that reason: the processing
             // screen is the authoritative source and will replace those rows.
             if (candidate.totalCostUec == null || !Number.isFinite(candidate.totalCostUec) || !candidate.materials.length) return false;
+            // Never attach a quote from a previous refinery session/day to a new queue.
+            const capturedAt = Date.parse(candidate.capturedAt);
+            const quoteAgeMs = Date.now() - capturedAt;
+            if (!Number.isFinite(capturedAt) || quoteAgeMs < 0 || quoteAgeMs > 6 * 60 * 60 * 1000) return false;
             if (candidate.location && observation.location &&
                 normalizeLocation(candidate.location) !== normalizeLocation(observation.location)) return false;
             return true;

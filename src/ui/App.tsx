@@ -41,6 +41,7 @@ export function App() {
   const refineryOcrConfigRef = useRef(refineryOcrConfig);
   refineryOcrConfigRef.current = refineryOcrConfig;
   const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
+  const [refineryQuoteNotice, setRefineryQuoteNotice] = useState("");
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
   const [refineryOcrCapture, setRefineryOcrCapture] = useState<RefineryOcrCapture | null>(null);
   const [ocrFilePreview, setOcrFilePreview] = useState("");
@@ -231,6 +232,7 @@ export function App() {
               snapshots = snapshots.slice(-20);
               localStorage.setItem(snapshotsKey, JSON.stringify(snapshots));
             }
+            setRefineryQuoteNotice(`✓ Cotización guardada correctamente · ${snapshots.length} pendiente(s) de confirmar.`);
             setRefineryOcrStatus(`Cotización guardada temporalmente · ${snapshots.length} snapshot(s) pendientes de confirmar.`);
             return;
           }
@@ -323,6 +325,7 @@ export function App() {
             // Consume only the exact snapshot matched to this Work Order.
             const remaining = snapshots.filter(item => item !== stagedSetup);
             localStorage.setItem(snapshotsKey, JSON.stringify(remaining));
+            setRefineryQuoteNotice("");
             setRefineryOcrStatus(`Actividad de refinería creada · orden ${observation.workOrderNumber}. Snapshot asociado y archivado.`);
           }
 
@@ -821,6 +824,7 @@ export function App() {
           <button onClick={saveRefineryOcrConfig}>GUARDAR CONFIGURACIÓN</button>
         </div>
         <p className="telemetry-status" role="status">{refineryOcrStatus}</p>
+        {refineryQuoteNotice && <p className="telemetry-status" role="status" style={{ color: "#62d6a5", fontWeight: 700 }}>{refineryQuoteNotice}</p>}
         {refineryOcrCapture && <div className="refinery-live-capture">
           <h4>ÚLTIMA CAPTURA DE LA INTERFAZ DE REFINERÍA</h4>
           <img src={refineryOcrCapture.imageDataUrl} alt="Último fotograma de la interfaz de refinería" style={{ display: "block", width: "100%", maxHeight: "480px", objectFit: "contain", background: "#080b10", borderRadius: "8px" }} />

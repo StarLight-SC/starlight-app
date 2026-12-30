@@ -19,7 +19,7 @@ describe("refinery OCR parser", () => {
       "MISC Prospector",
       "SELECCIÓN DE PROCESAMIENTO, RENDIMIENTO Y COSTOS",
       "Intercambio de Ferron",
-      "MATERIALES SELECCIONADOS CALIDAD CANTIDAD PRODUC REFINA",
+      "MATERIALES PRODUCIDOS CALIDAD CANTIDAD PRODUC REFINA",
       "LARANITE (C.) [FBR] 510 50 22",
       "TUNGSTENO (M.) [FBR] 363 423 190",
       "TUNGSTENO (M.) [FBR] 530 103 46",
@@ -90,7 +90,7 @@ describe("refinery OCR parser", () => {
   it("requires the order number beside ORDEN DE, not a section number elsewhere", () => {
     const fallbackOrder = parseRefineryOcrText([
       "HUR-L2 ESTACIÓN FAITHFUL DREAM", "SECCIÓN 01", "PROCESANDO",
-      "MATERIALES SELECCIONADOS", "LARANITE 510 50 22",
+      "MATERIALES PRODUCIDOS", "LARANITE 510 50 22",
       "PRECIO TOTAL 162.00 UEC", "TIEMPO DE 17m 20s"
     ].join("\n"));
     expect(fallbackOrder?.workOrderNumber).toMatch(/^OCR-[A-F0-9]+$/);
@@ -106,7 +106,7 @@ describe("refinery OCR parser", () => {
       "HUR-L2 ESTACIÓN FAITHFUL DREAM", "ORDEN DE 1", "SELECCIÓN DE MATERIALES",
       "MISC Prospector", "Intercambio de Ferron", "MATERIALES SELECCIONADOS",
       "LARANITE [FBR] 510 50 22", "PRECIO TOTAL 162.00 UEC",
-      "PROCESANDO", "TIEMPO DE 17m 20s"
+      "PROCESANDO", "TIEMPO RESTANTE 17m 20s"
     ].join("\n"));
     expect(observation).not.toBeNull();
     const activity = applyRefinerySnapshot(null, [observation!]);
@@ -175,6 +175,32 @@ describe("refinery OCR parser", () => {
   });
 
 
+describe("refinery quote and processing phase boundaries", () => {
+  it("saves a quote only when TIEMPO DE has a real, variable countdown", () => {
+    const base = [
+      "SISTEMA DE REFINERIA C47.02", "HUR-L2 ESTACIÓN FAITHFUL DREAM",
+      "SELECCIÓN DE MATERIALES", "MISC Prospector",
+      "SELECCIÓN DE PROCESAMIENTO, RENDIMIENTO Y COSTOS", "Intercambio de Ferron",
+      "MATERIALES SELECCIONADOS CALIDAD CANTIDAD PRODUC REF",
+      "LARANITE [FBR] 510 50 22", "PRECIO TOTAL 1135.00 UEC"
+    ];
+    expect(parseRefinerySetupSnapshot([...base, "TIEMPO DE", "--"].join("\\n"))).toBeNull();
+    expect(parseRefinerySetupSnapshot([...base, "TIEMPO DE", "27m 13s"].join("\\n"))).not.toBeNull();
+    expect(parseRefinerySetupSnapshot([...base, "TIEMPO DE", "1h 02m"].join("\\n"))).not.toBeNull();
+  });
+
+  it("does not mistake the processing screen countdown for a new quote", () => {
+    const processing = [
+      "SISTEMA DE REFINERIA C47.02", "HUR-L2 ESTACIÓN FAITHFUL DREAM",
+      "PROCESANDO", "ORDEN DE 1", "MATERIALES PRODUCIDOS CALIDAD PRODUCIR HACER HECHO",
+      "CORUNDUM [FBR] 504 132 102 31", "ALUMINIO [FBR] 511 21 17 5",
+      "TIEMPO RESTANTE 23m 29s"
+    ].join("\\n");
+    expect(parseRefinerySetupSnapshot(processing)).toBeNull();
+    expect(parseRefineryOcrText(processing)).not.toBeNull();
+  });
+});
+
 describe("bilingual refinery OCR phases", () => {
   it("captures the English quote screen and preserves repeated material rows", () => {
     const quote = [
@@ -184,7 +210,7 @@ describe("bilingual refinery OCR phases", () => {
       "MATERIALS SELECTED QUALITY QUANTITY PRODUCE REFINE",
       "TARANITE (C.) [FBR] 310 782 --", "TARANITE (C.) [FBR] 525 71 --",
       "INERT MATERIAL 0 99 0", "HEPHAESTANITE (C.) [FBR] 330 368 --",
-      "TOTAL PRICE 158.00 UEC"
+      "TOTAL PRICE 158.00 UEC", "TIEMPO DE 27m 13s"
     ].join("\n");
     const result = parseRefinerySetupSnapshot(quote);
     expect(result).not.toBeNull();

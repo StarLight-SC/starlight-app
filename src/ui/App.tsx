@@ -276,8 +276,8 @@ export function App() {
           const normalizeName = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").toLocaleUpperCase();
           const normalizeLocation = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").toLocaleUpperCase();
           const compatible = (candidate: NonNullable<ReturnType<typeof parseRefinerySetupSnapshot>>) => {
-            if (!candidate.location || !candidate.selectedShip || !candidate.method || candidate.totalCostUec == null || !candidate.materials.length) return false;
-            if (observation.location && normalizeLocation(candidate.location) !== normalizeLocation(observation.location)) return false;
+            if (candidate.totalCostUec == null || !candidate.materials.length) return false;
+            if (candidate.location && observation.location && normalizeLocation(candidate.location) !== normalizeLocation(observation.location)) return false;
             return observation.materials.every(live => {
               const configured = candidate.materials.find(item => normalizeName(item.material) === normalizeName(live.material));
               if (!configured) return false;

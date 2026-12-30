@@ -199,7 +199,7 @@ export function App() {
           const setup = parseRefinerySetupSnapshot(payload);
           const snapshotsKey = "starlight.refinerySetupSnapshots";
           if (setup) {
-            const identifiedSetup = { ...setup, operationId: setup.operationId ?? crypto.randomUUID() };
+            const identifiedSetup = { ...setup, operationId: setup.operationId ?? `REF-OP-${crypto.randomUUID()}` };
             const complete = Boolean(
               identifiedSetup.totalCostUec !== null &&
               Number.isFinite(identifiedSetup.totalCostUec) &&

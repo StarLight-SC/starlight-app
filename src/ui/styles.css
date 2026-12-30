@@ -283,3 +283,11 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .panel-heading-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
 @media(max-width:760px){.panel-heading-actions .companion-inline-feedback{max-width:48vw;padding:7px 9px;font-size:9px!important}}
 
+/* Estados de telemetría: verde cuando está guardada/conectada y rojo cuando falta conexión */
+.telemetry-status-list{display:flex;flex-direction:column;gap:12px;margin-top:18px}
+.telemetry-connection-status{display:flex;align-items:center;gap:10px;margin:0;color:#e5e0d8}
+.telemetry-connection-status.is-connected{color:#58e39b}
+.telemetry-connection-status.is-waiting{color:#ef7777}
+.telemetry-connection-dot{flex:0 0 9px;width:9px;height:9px;border-radius:50%;background:#ef7777;box-shadow:0 0 8px #ef777766}
+.telemetry-connection-status.is-connected .telemetry-connection-dot{background:#45d59a;box-shadow:0 0 9px #45d59a99}
+.telemetry-connection-status.is-waiting .telemetry-connection-dot{background:#e45d5d;box-shadow:0 0 9px #e45d5d88}

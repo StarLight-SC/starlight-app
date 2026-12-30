@@ -529,22 +529,47 @@ export function App() {
   async function testOcrImageFile() {
     setError("");
     setOcrFilePreview("");
-    const selected = await open({
-      multiple: false,
-      directory: false,
-      title: "Seleccionar captura de Star Citizen",
-      filters: [{ name: "Imágenes", extensions: ["png", "jpg", "jpeg"] }]
-    });
-    if (typeof selected !== "string") return;
-    setOcrFileName(selected.split(/[\\/]/).pop() ?? selected);
-    setOcrFileStatus("Procesando imagen con Windows OCR…");
+    if (!ocrEditorImagePath || !ocrConfirmedImagePath) {
+      setOcrFileStatus("Carga primero las dos capturas de referencia: configuración y cola confirmada.");
+      return;
+    }
+    setOcrFileName(
+      (ocrEditorImagePath.split(/[\\\\/]/).pop() ?? "Pantalla 1") +
+      " + " +
+      (ocrConfirmedImagePath.split(/[\\\\/]/).pop() ?? "Pantalla 2")
+    );
+    setOcrFileStatus("Procesando las dos capturas guardadas por separado con sus regiones correspondientes…");
     try {
-      setOcrEditorImagePath(selected);
-      const text = await invoke<string>("recognize_refinery_image_file", { path: selected, regions: refineryOcrConfig.regions, confirmedRegions: refineryOcrConfig.confirmedRegions });
-      setOcrFilePreview(text);
-      setOcrFileStatus(text.trim() ? "Lectura completada. Este resultado es solo de diagnóstico; no crea actividades ni colas." : "OCR ejecutado, pero no se reconoció texto.");
+      const [setupText, confirmedText] = await Promise.all([
+        invoke<string>("recognize_refinery_image_file", {
+          path: ocrEditorImagePath,
+          regions: refineryOcrConfig.regions
+        }),
+        invoke<string>("recognize_refinery_image_file", {
+          path: ocrConfirmedImagePath,
+          regions: refineryOcrConfig.confirmedRegions
+        })
+      ]);
+      const setup = parseRefinerySetupSnapshot(setupText);
+      const confirmed = parseRefineryOcrText(confirmedText);
+      const report = [
+        "===== CAPTURA 1 · CONFIGURACIÓN =====",
+        setupText || "(Sin texto OCR)",
+        "",
+        "===== CAPTURA 2 · COLA CONFIRMADA =====",
+        confirmedText || "(Sin texto OCR)",
+        "",
+        "===== CONTRASTE DE LAS DOS FASES =====",
+        setup ? "Configuración reconocida: " + setup.materials.length + " materiales." : "Configuración: no se pudo estructurar una orden con los datos reconocidos.",
+        confirmed ? "Cola confirmada reconocida: orden " + confirmed.workOrderNumber + ", " + confirmed.materials.length + " materiales, temporizador " + confirmed.timerText + "." : "Cola confirmada: no se pudo estructurar una orden en procesamiento.",
+        setup && confirmed
+          ? "Coincidencia de materiales: " + setup.materials.filter(initial => confirmed.materials.some(live => live.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase() === initial.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase())).length + " de " + setup.materials.length + "."
+          : "No se realiza el contraste estructurado porque falta una de las dos lecturas."
+      ].join("\\n");
+      setOcrFilePreview(report);
+      setOcrFileStatus("Prueba de ambas capturas completada. No se ha iniciado Star Citizen ni se ha creado ninguna actividad.");
     } catch (reason) {
-      setOcrFileStatus("No se pudo procesar la imagen: " + String(reason));
+      setOcrFileStatus("No se pudieron procesar las dos capturas: " + String(reason));
     }
   }
 
@@ -735,9 +760,10 @@ export function App() {
         </div>}
         {refineryOcrPreview && <pre className="refinery-ocr-preview">{refineryOcrPreview}</pre>}
         <div className="ocr-file-test">
-          <h4>PRUEBA OCR CON UNA IMAGEN GUARDADA</h4>
-          <p>Permite probar el mismo reconocimiento de Windows OCR con capturas PNG o JPG, aunque Star Citizen esté cerrado. La prueba no crea órdenes ni modifica la actividad de refinado.</p>
-          <div className="ocr-actions"><button className="secondary-action" onClick={testOcrImageFile}>CARGAR IMAGEN Y LEER OCR…</button></div>
+          <h4>PRUEBA OCR CON LAS DOS CAPTURAS GUARDADAS</h4>
+          <p>Usa las capturas cargadas arriba: pantalla 1 de configuración y pantalla 2 de cola confirmada. Cada imagen se procesa por separado con sus propias regiones, aunque Star Citizen esté cerrado. Después se muestra el resultado y el contraste de materiales. No crea órdenes ni modifica la actividad.</p>
+          <div className="ocr-actions"><button className="secondary-action" disabled={!ocrEditorImagePath || !ocrConfirmedImagePath} onClick={testOcrImageFile}>PROBAR LAS DOS CAPTURAS</button></div>
+          <p className="telemetry-status">Pantalla 1: {ocrEditorImagePath ? ocrEditorImagePath.split(/[\\\\/]/).pop() : "sin cargar"} · Pantalla 2: {ocrConfirmedImagePath ? ocrConfirmedImagePath.split(/[\\\\/]/).pop() : "sin cargar"}</p>
           <p className="telemetry-status" role="status">{ocrFileName ? ocrFileName + " · " : ""}{ocrFileStatus}</p>
           {ocrFilePreview && <pre className="refinery-ocr-preview">{ocrFilePreview}</pre>}
         </div>

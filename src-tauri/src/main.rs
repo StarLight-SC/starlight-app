@@ -780,6 +780,77 @@ fn refinery_ocr_loop(app: AppHandle, running: Arc<AtomicBool>, config: Arc<Mutex
         thread::sleep(Duration::from_millis(current.interval_ms.clamp(2500, 15000)));
     }
 }
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PpOcrCaptureResult {
+    text: String,
+    image_data_url: String,
+    diagnostics: String,
+    captured_at: String,
+}
+
+#[cfg(target_os = "windows")]
+fn capture_pp_ocr_image() -> Result<(Vec<u8>, u32, u32), String> {
+    use windows_capture::settings::{ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings, MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings};
+    use windows_capture::capture::GraphicsCaptureApiHandler;
+    let window = find_star_citizen_window()?;
+    let output = Arc::new(Mutex::new(OcrCaptureBuffer::default()));
+    let settings = Settings::new(window, CursorCaptureSettings::WithoutCursor, DrawBorderSettings::WithoutBorder, SecondaryWindowSettings::Exclude, MinimumUpdateIntervalSettings::Default, DirtyRegionSettings::Default, ColorFormat::Rgba8, Arc::clone(&output));
+    let control = OcrWindowCapture::start_free_threaded(settings).map_err(|e| format!("No se pudo iniciar la captura independiente: {e}"))?;
+    let deadline = Instant::now() + Duration::from_secs(4);
+    let frame = loop {
+        let mut state = output.lock().map_err(|_| "No se pudo leer la captura independiente")?;
+        if !state.frames.is_empty() || Instant::now() >= deadline {
+            let frame = state.frames.first().cloned();
+            drop(state);
+            let _ = control.stop();
+            break frame;
+        }
+        drop(state);
+        thread::sleep(Duration::from_millis(25));
+    }.ok_or_else(|| "Star Citizen no entregó una imagen. Comprueba que su ventana esté visible.".to_string())?;
+    let (width, height, pixels) = frame;
+    let rgba = image::RgbaImage::from_raw(width, height, pixels).ok_or_else(|| "La imagen capturada tiene dimensiones no válidas.".to_string())?;
+    let preview = image::DynamicImage::ImageRgba8(rgba).thumbnail(1600, 900);
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 82).encode_image(&preview).map_err(|e| format!("No se pudo codificar la captura: {e}"))?;
+    Ok((bytes, width, height))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn capture_pp_ocr_image() -> Result<(Vec<u8>, u32, u32), String> {
+    Err("PP-OCRv6 Small solo está disponible en Windows.".into())
+}
+
+#[tauri::command]
+fn capture_pp_ocr_now(app: AppHandle) -> Result<PpOcrCaptureResult, String> {
+    #[cfg(not(target_os = "windows"))]
+    { let _ = app; return Err("PP-OCRv6 Small solo está disponible en Windows.".into()); }
+    #[cfg(target_os = "windows")]
+    {
+        use rapidocr_core::{config::RapidOcrConfig, model::ensure_ppocrv6_small_models, RapidOcr};
+        let (image_bytes, width, height) = capture_pp_ocr_image()?;
+        let image_data_url = format!("data:image/jpeg;base64,{}", encode_base64(&image_bytes));
+        let data_dir = app.path().app_data_dir().map_err(|e| format!("No se pudo localizar AppData: {e}"))?;
+        let model_dir = data_dir.join("models").join("ppocrv6-small");
+        std::fs::create_dir_all(&model_dir).map_err(|e| format!("No se pudo crear la carpeta del modelo: {e}"))?;
+        let cache_dir = ensure_ppocrv6_small_models(&model_dir).map_err(|e| format!("No se pudieron preparar los modelos PP-OCRv6 Small: {e}"))?;
+        let image_path = data_dir.join(format!("ppocr-capture-{}.jpg", Utc::now().timestamp_millis()));
+        std::fs::write(&image_path, &image_bytes).map_err(|e| format!("No se pudo guardar temporalmente la captura: {e}"))?;
+        let result = (|| {
+            let config = RapidOcrConfig::ppocr_v6_small(&cache_dir);
+            let mut engine = RapidOcr::from_config(config).map_err(|e| format!("No se pudo iniciar ONNX Runtime / PP-OCRv6 Small: {e}"))?;
+            let output = engine.run_path(&image_path).map_err(|e| format!("PP-OCRv6 Small no pudo procesar la captura: {e}"))?;
+            let lines = output.lines.into_iter().map(|line| format!("{:.3}  {}", line.score, line.text)).collect::<Vec<_>>();
+            if lines.is_empty() { return Err("PP-OCRv6 Small no detectó texto en la ventana capturada.".to_string()); }
+            let text = lines.iter().map(|line| line.split_once("  ").map(|(_, value)| value).unwrap_or(line)).collect::<Vec<_>>().join("\n");
+            let diagnostics = format!("Motor: PP-OCRv6 Small · ONNX Runtime CPU\nImagen: {}×{}\nLíneas reconocidas: {}\nConfianza por línea (valor antes del texto).", width, height, lines.len());
+            Ok(PpOcrCaptureResult { text, image_data_url, diagnostics, captured_at: Utc::now().to_rfc3339() })
+        })();
+        let _ = std::fs::remove_file(&image_path);
+        result
+    }
+}
 #[tauri::command]
 fn get_refinery_ocr_config(state: State<'_, RefineryOcrState>) -> RefineryOcrConfig {
     state.config.lock().map(|config| config.clone()).unwrap_or_default()
@@ -1633,6 +1704,7 @@ fn main() {
             get_star_citizen_status,
             test_refinery_ocr,
             capture_refinery_ocr_now,
+            capture_pp_ocr_now,
             recognize_refinery_image_file,
             save_refinery_ocr_config,
             get_monitor_status,

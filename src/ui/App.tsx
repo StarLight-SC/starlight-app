@@ -37,6 +37,10 @@ export function App() {
   const [monitorMessage, setMonitorMessage] = useState("");
   const [error, setError] = useState("");
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
+  const [ppOcrShortcut, setPpOcrShortcut] = useState(() => localStorage.getItem("starlight.ppOcrShortcut") ?? "CommandOrControl+Shift+F9");
+  const [ppOcrBusy, setPpOcrBusy] = useState(false);
+  const [ppOcrStatus, setPpOcrStatus] = useState("Motor PP-OCRv6 Small sin inicializar.");
+  const [ppOcrResult, setPpOcrResult] = useState<{text:string;imageDataUrl:string;diagnostics:string;capturedAt:string}|null>(null);
   const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500, shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? "CommandOrControl+Shift+F8", executablePath: "", regions: [], confirmedRegions: [] });
   const refineryOcrConfigRef = useRef(refineryOcrConfig);
   refineryOcrConfigRef.current = refineryOcrConfig;
@@ -743,6 +747,32 @@ export function App() {
     } catch (reason) { setOcrFileStatus("No se pudieron procesar las imágenes de prueba: " + String(reason)); }
   }
 
+  function capturePpOcrShortcut(event: KeyboardEvent<HTMLInputElement>) {
+    event.preventDefault();
+    const modifiers: string[] = [];
+    if (event.ctrlKey || event.metaKey) modifiers.push("CommandOrControl");
+    if (event.altKey) modifiers.push("Alt");
+    if (event.shiftKey) modifiers.push("Shift");
+    const key = event.code.startsWith("Key") ? event.code.slice(3) : event.code.startsWith("Digit") ? event.code.slice(5) : event.code;
+    if (["ControlLeft","ControlRight","ShiftLeft","ShiftRight","AltLeft","AltRight","MetaLeft","MetaRight"].includes(key) || modifiers.length === 0) return;
+    const shortcut = [...modifiers, key].join("+");
+    if (shortcut === refineryOcrConfig.shortcut) { setPpOcrStatus("Ese atajo ya pertenece al OCR de refinería. Elige otra combinación."); return; }
+    localStorage.setItem("starlight.ppOcrShortcut", shortcut);
+    setPpOcrShortcut(shortcut);
+  }
+
+  async function capturePpOcrNow(source: string = "botón de prueba") {
+    if (ppOcrBusy) return;
+    setPpOcrBusy(true);
+    setPpOcrStatus("Capturando la ventana de Star Citizen e iniciando PP-OCRv6 Small…");
+    try {
+      const result = await invoke<{text:string;imageDataUrl:string;diagnostics:string;capturedAt:string}>("capture_pp_ocr_now");
+      setPpOcrResult(result);
+      setPpOcrStatus(`CAPTURA Y PP-OCRv6 CORRECTOS · ${source} · ${result.capturedAt}`);
+    } catch (reason) { setPpOcrStatus("ERROR PP-OCRv6 · " + String(reason)); }
+    finally { setPpOcrBusy(false); }
+  }
+
   async function captureRefineryNow(source: "atajo" | "botón" = "botón") {
     if (ocrCaptureBusyRef.current) {
       setRefineryCaptureDiagnostics("CAPTURA OMITIDA · Ya hay una captura en curso.");
@@ -798,6 +828,29 @@ export function App() {
     })();
     return () => { active = false; void unregister(shortcut).catch(() => {}); };
   }, [refineryOcrConfig.shortcut]);
+
+  useEffect(() => {
+    let active = true;
+    const shortcut = ppOcrShortcut;
+    if (!shortcut) return;
+    if (shortcut === refineryOcrConfig.shortcut) {
+      setPpOcrStatus("ERROR · El atajo PP-OCRv6 no puede coincidir con el atajo del OCR de refinería.");
+      return;
+    }
+    void (async () => {
+      try {
+        await unregister(shortcut).catch(() => {});
+        await register(shortcut, async event => {
+          if (event.state !== "Pressed" || !active) return;
+          await capturePpOcrNow("atajo global");
+        });
+        if (active) setPpOcrStatus("PP-OCRv6 Small preparado · captura independiente disponible.");
+      } catch (reason) {
+        if (active) setPpOcrStatus("No se pudo registrar el atajo PP-OCRv6: " + String(reason));
+      }
+    })();
+    return () => { active = false; void unregister(shortcut).catch(() => {}); };
+  }, [ppOcrShortcut, refineryOcrConfig.shortcut]);
 
   useEffect(() => {
     if (section !== "ajustes") return;
@@ -887,6 +940,30 @@ export function App() {
         <p>Estado: <strong className={watching ? "green" : "amber"}>{monitorMessage || (watching ? "Game.log detectado" : "Esperando Game.log")}</strong></p>
         <p>Al iniciar, recupera las compras y ventas de todas las sesiones de hoy desde LIVE\\logbackups y el Game.log activo. Después continúa leyendo el archivo activo en tiempo real.</p>
         <div className="pathbar"><input aria-label="Ruta de Game.log" value={logPath} readOnly spellCheck={false}/><button className="secondary-action" onClick={choosePath}>CAMBIAR RUTA…</button></div>
+      </div>
+      <div className="settings-section pp-ocr-settings settings-section-wide">
+        <h3>PP-OCRv6 SMALL · MOTOR OCR INDEPENDIENTE</h3>
+        <p>Motor OCR basado en ONNX Runtime. Utiliza exclusivamente una captura de la ventana de Star Citizen; no modifica ni utiliza el OCR de refinería existente. Los modelos se descargan en el primer uso y se guardan localmente.</p>
+        <div className="pp-ocr-toolbar">
+          <label className="ocr-control-card">ATAJO GLOBAL PP-OCRv6
+            <input type="text" readOnly value={ppOcrShortcut.replaceAll("CommandOrControl", "Ctrl")} onKeyDown={capturePpOcrShortcut} placeholder="Pulsa Ctrl/Alt/Mayús + tecla"/>
+            <small>Atajo propio e independiente. Predeterminado: Ctrl + Mayús + F9.</small>
+          </label>
+          <div className="pp-ocr-action">
+            <button type="button" disabled={ppOcrBusy} onClick={() => void capturePpOcrNow()}>{ppOcrBusy ? "PROCESANDO…" : "PROBAR CAPTURA + PP-OCRv6"}</button>
+            <small>La primera ejecución puede tardar más porque descarga los modelos.</small>
+          </div>
+        </div>
+        <p className={ppOcrStatus.startsWith("ERROR") ? "pp-ocr-status is-error" : "pp-ocr-status"}>{ppOcrStatus}</p>
+        {ppOcrResult && <div className="pp-ocr-result">
+          <div className="pp-ocr-image"><img src={ppOcrResult.imageDataUrl} alt="Captura independiente de Star Citizen procesada por PP-OCRv6 Small"/></div>
+          <div className="pp-ocr-text">
+            <h4>TEXTO RECONOCIDO</h4>
+            <pre>{ppOcrResult.text}</pre>
+            <h4>DIAGNÓSTICO</h4>
+            <pre>{ppOcrResult.diagnostics}</pre>
+          </div>
+        </div>}
       </div>
       <div className="settings-section refinery-ocr-settings settings-section-wide">
         <h3>LECTURA OCR DE REFINERÍA</h3>

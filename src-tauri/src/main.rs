@@ -852,6 +852,44 @@ fn capture_pp_ocr_now(app: AppHandle) -> Result<PpOcrCaptureResult, String> {
     }
 }
 #[tauri::command]
+fn analyze_pp_ocr_image(app: AppHandle, image_bytes: Vec<u8>, file_name: String) -> Result<PpOcrCaptureResult, String> {
+    #[cfg(not(target_os = "windows"))]
+    { let _ = (app, image_bytes, file_name); return Err("PP-OCRv6 Small solo está disponible en Windows.".into()); }
+    #[cfg(target_os = "windows")]
+    {
+        use rapidocr_core::{config::RapidOcrConfig, model::ensure_ppocrv6_small_models, RapidOcr};
+        if image_bytes.is_empty() || image_bytes.len() > 25 * 1024 * 1024 {
+            return Err("La imagen está vacía o supera el límite de 25 MB.".into());
+        }
+        let decoded = image::load_from_memory(&image_bytes).map_err(|e| format!("No se pudo abrir la imagen seleccionada: {e}"))?;
+        let (width, height) = (decoded.width(), decoded.height());
+        if width == 0 || height == 0 || width > 12000 || height > 12000 {
+            return Err("La imagen tiene dimensiones no válidas o demasiado grandes.".into());
+        }
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 88).encode_image(&decoded).map_err(|e| format!("No se pudo preparar la imagen: {e}"))?;
+        let image_data_url = format!("data:image/jpeg;base64,{}", encode_base64(&jpeg));
+        let data_dir = app.path().app_data_dir().map_err(|e| format!("No se pudo localizar AppData: {e}"))?;
+        let model_dir = data_dir.join("models").join("ppocrv6-small");
+        std::fs::create_dir_all(&model_dir).map_err(|e| format!("No se pudo crear la carpeta del modelo: {e}"))?;
+        let cache_dir = ensure_ppocrv6_small_models(&model_dir).map_err(|e| format!("No se pudieron preparar los modelos PP-OCRv6 Small: {e}"))?;
+        let image_path = data_dir.join(format!("ppocr-upload-{}.jpg", Utc::now().timestamp_millis()));
+        std::fs::write(&image_path, &jpeg).map_err(|e| format!("No se pudo guardar temporalmente la imagen: {e}"))?;
+        let result = (|| {
+            let config = RapidOcrConfig::ppocr_v6_small(&cache_dir);
+            let mut engine = RapidOcr::from_config(config).map_err(|e| format!("No se pudo iniciar ONNX Runtime / PP-OCRv6 Small: {e}"))?;
+            let output = engine.run_path(&image_path).map_err(|e| format!("PP-OCRv6 Small no pudo procesar la imagen: {e}"))?;
+            let lines = output.lines.into_iter().map(|line| line.text).collect::<Vec<_>>();
+            if lines.is_empty() { return Err("PP-OCRv6 Small no detectó texto en la imagen seleccionada.".to_string()); }
+            let text = lines.join("\n");
+            let diagnostics = format!("Motor: PP-OCRv6 Small · ONNX Runtime CPU\nArchivo: {}\nImagen: {}×{}\nLíneas reconocidas: {}", file_name, width, height, lines.len());
+            Ok(PpOcrCaptureResult { text, image_data_url, diagnostics, captured_at: Utc::now().to_rfc3339() })
+        })();
+        let _ = std::fs::remove_file(&image_path);
+        result
+    }
+}
+#[tauri::command]
 fn get_refinery_ocr_config(state: State<'_, RefineryOcrState>) -> RefineryOcrConfig {
     state.config.lock().map(|config| config.clone()).unwrap_or_default()
 }

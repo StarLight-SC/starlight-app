@@ -153,7 +153,7 @@ export interface RefinerySetupSnapshot {
 /** Captures configuration-only data without creating a live Work Order. */
 export function parseRefinerySetupSnapshot(text: string): RefinerySetupSnapshot | null {
   const lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
-  if (/^(?:\/\/\s*)?(?:PROCESANDO|PROCESSING)\b/im.test(text)) return null;
+  if (/\b(?:PROCESANDO|PROCESSING)\b/i.test(text) && /TIEMPO\s+RESTANTE|TIME\s+REMAINING|REMAINING\s+TIME/i.test(text)) return null;
   const materials = parseFragmentedSetupMaterials(text);
   const method = lines.find(line => /Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i.test(line))
     ?.match(/Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i)?.[0] ?? null;
@@ -213,7 +213,7 @@ function parseFragmentedSetupMaterials(text: string): RefineryMaterialLine[] {
   const joined = lines.join(" ").replace(/\s+/g, " ");
   const start = joined.search(/MATERIALES?\s+SELECCIONADOS?(?=\s|CALIDAD|QUANTITY|QUANT)|SELECTED\s+MATERIALS|MATERIALS?\s+SELECTED/i);
   if (start < 0) return parseSelectedMaterials(lines);
-  const body = joined.slice(start).replace(/^MATERIALES?\\s+SELECCIONADOS?(?:\\s*CALIDAD|\\s+)?/i, "").replace(/^SELECTED\\s+MATERIALS|^MATERIALS?\\s+SELECTED/i, "");
+  const body = joined.slice(start).replace(/^MATERIALES?\s+SELECCIONADOS?(?:\s*CALIDAD|\s+)?/i, "").replace(/^SELECTED\s+MATERIALS|^MATERIALS?\s+SELECTED/i, "");
   const anchors = [
     { re: /(?:CORUNDUM|UND(?:UM|IJM|IM))(?:\s*\([^)]*\))?/gi, name: "CORUNDUM" },
     { re: /(?:ALUMINIO|ALUMINUM|LIMINIO)(?:\s*\([^)]*\))?/gi, name: "ALUMINIO" },

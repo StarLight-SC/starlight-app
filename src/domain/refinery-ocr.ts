@@ -215,7 +215,7 @@ function parseFragmentedSetupMaterials(text: string): RefineryMaterialLine[] {
   if (start < 0) return parseSelectedMaterials(lines);
   const body = joined.slice(start).replace(/^MATERIALES?\\s+SELECCIONADOS?\\s*/i, "");
   const anchors = [
-    { re: /(?:CORUNDUM|UNDUM)(?:\\s*\\([^)]*\\))?/gi, name: "CORUNDUM" },
+    { re: /(?:CORUNDUM|UND[UIJ]M)(?:\\s*\\([^)]*\\))?/gi, name: "CORUNDUM" },
     { re: /(?:ALUMINIO|ALUMINUM|LIMINIO)(?:\\s*\\([^)]*\\))?/gi, name: "ALUMINIO" },
     { re: /TUNGSTENO|TUNGSTEN/gi, name: "TUNGSTENO" },
     { re: /LARANITE/gi, name: "LARANITE" },

@@ -162,6 +162,7 @@ export function App() {
   useEffect(() => {
     let active = true;
     let unlisten: Array<() => void> = [];
+    const pendingRefineryQueueTimers = new Map<string, number>();
     (async () => {
       try {
         unlisten.push(await listen<LogLinePayload>("game-log-line", ({ payload }) => { if (active) mergeLines([payload]); }));
@@ -236,6 +237,15 @@ export function App() {
 
           const observation = parseRefineryOcrText(payload);
           if (!observation) return;
+
+          // La captura y el OCR ya han terminado antes de emitir este evento.
+          // Esperamos 3 segundos antes de consolidar la orden para dar margen a
+          // que lleguen lecturas adicionales y evitar crearla en la primera detección.
+          const timerKey = observation.workOrderNumber;
+          if (pendingRefineryQueueTimers.has(timerKey)) return;
+          const queueTimer = window.setTimeout(() => {
+            pendingRefineryQueueTimers.delete(timerKey);
+            if (!active) return;
 
           const existingQueue = refineryActivityRef.current?.queues.some(queue =>
             queue.workOrderNumber === observation.workOrderNumber
@@ -318,6 +328,8 @@ export function App() {
 
           setRefineryOcrCapture(null);
           setRefineryOcrPreview("");
+          }, 3000);
+          pendingRefineryQueueTimers.set(timerKey, queueTimer);
         }));
 
         const status = await invoke<MonitorStatus>("get_monitor_status");
@@ -336,7 +348,12 @@ export function App() {
         if (active) setError("No se pudo inicializar el monitor local de Game.log.");
       }
     })();
-    return () => { active = false; unlisten.forEach(fn => fn()); };
+    return () => {
+      active = false;
+      pendingRefineryQueueTimers.forEach(timer => window.clearTimeout(timer));
+      pendingRefineryQueueTimers.clear();
+      unlisten.forEach(fn => fn());
+    };
   }, []);
 
 

@@ -41,6 +41,16 @@ export function App() {
   const [ppOcrBusy, setPpOcrBusy] = useState(false);
   const [ppOcrStatus, setPpOcrStatus] = useState("Motor PP-OCRv6 Small sin inicializar.");
   const [ppOcrResult, setPpOcrResult] = useState<{text:string;imageDataUrl:string;diagnostics:string;capturedAt:string}|null>(null);
+  type PpOcrZone = { id: string; label: string; x: number; y: number; width: number; height: number };
+  const [ppOcrZones, setPpOcrZones] = useState<PpOcrZone[]>(() => {
+    try { const saved = JSON.parse(localStorage.getItem("starlight.ppOcrZones") ?? "[]"); return Array.isArray(saved) ? saved : []; } catch { return []; }
+  });
+  const [ppOcrSourceUrl, setPpOcrSourceUrl] = useState("");
+  const [ppOcrZoneLabel, setPpOcrZoneLabel] = useState("ZONA 1");
+  const [ppOcrZoneStart, setPpOcrZoneStart] = useState<{x:number;y:number}|null>(null);
+  const [ppOcrZoneDraft, setPpOcrZoneDraft] = useState<{x:number;y:number;width:number;height:number}|null>(null);
+  const [ppOcrZoneResults, setPpOcrZoneResults] = useState<Array<{label:string;text:string}>>([]);
+
   const [refineryOcrConfig, setRefineryOcrConfig] = useState<RefineryOcrConfig>({ enabled: false, displayIndex: 0, intervalMs: 2500, shortcut: localStorage.getItem("starlight.refineryOcrShortcut") ?? "CommandOrControl+Shift+F8", executablePath: "", regions: [], confirmedRegions: [] });
   const refineryOcrConfigRef = useRef(refineryOcrConfig);
   refineryOcrConfigRef.current = refineryOcrConfig;
@@ -763,26 +773,55 @@ export function App() {
 
   async function analyzePpOcrUpload(file: File) {
     if (ppOcrBusy) return;
-    if (!/^image\/(png|jpeg)$/i.test(file.type)) {
-      setPpOcrStatus("ERROR PP-OCRv6 · Selecciona una imagen PNG o JPG.");
-      return;
-    }
-    if (file.size > 25 * 1024 * 1024) {
-      setPpOcrStatus("ERROR PP-OCRv6 · La imagen supera el límite de 25 MB.");
-      return;
-    }
-    setPpOcrBusy(true);
-    setPpOcrStatus("Analizando la imagen seleccionada con PP-OCRv6 Small…");
+    if (!/^image\/(png|jpeg)$/i.test(file.type)) { setPpOcrStatus("ERROR PP-OCRv6 · Selecciona una imagen PNG o JPG."); return; }
+    if (file.size > 25 * 1024 * 1024) { setPpOcrStatus("ERROR PP-OCRv6 · La imagen supera el límite de 25 MB."); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setPpOcrSourceUrl(String(reader.result ?? ""));
+      setPpOcrZoneDraft(null); setPpOcrZoneStart(null);
+      setPpOcrStatus("Captura cargada. Dibuja una o varias zonas sobre la imagen y pulsa ANALIZAR ZONAS.");
+      setPpOcrZoneResults([]);
+    };
+    reader.onerror = () => setPpOcrStatus("ERROR PP-OCRv6 · No se pudo cargar la imagen.");
+    reader.readAsDataURL(file);
+  }
+
+  function savePpOcrZone() {
+    if (!ppOcrZoneDraft || ppOcrZoneDraft.width < 0.01 || ppOcrZoneDraft.height < 0.01) return;
+    const zone = { id: crypto.randomUUID(), label: ppOcrZoneLabel.trim() || `ZONA ${ppOcrZones.length+1}`, ...ppOcrZoneDraft };
+    const next = [...ppOcrZones, zone];
+    setPpOcrZones(next); localStorage.setItem("starlight.ppOcrZones", JSON.stringify(next));
+    setPpOcrZoneDraft(null); setPpOcrZoneStart(null);
+    setPpOcrStatus(`Zona «${zone.label}» guardada. Puedes dibujar otra zona.`);
+  }
+
+  async function analyzePpOcrZones() {
+    if (ppOcrBusy || !ppOcrSourceUrl) return;
+    setPpOcrBusy(true); setPpOcrStatus("Analizando las zonas seleccionadas con PP-OCRv6 Small…");
     try {
-      const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
-      const result = await invoke<{text:string;imageDataUrl:string;diagnostics:string;capturedAt:string}>("analyze_pp_ocr_image", { imageBytes: bytes, fileName: file.name });
-      setPpOcrResult(result);
-      setPpOcrStatus("IMAGEN ANALIZADA CORRECTAMENTE · " + file.name);
-    } catch (reason) {
-      setPpOcrStatus("ERROR PP-OCRv6 · " + String(reason));
-    } finally {
-      setPpOcrBusy(false);
-    }
+      const image = new Image();
+      image.src = ppOcrSourceUrl;
+      await new Promise<void>((resolve,reject)=>{ image.onload=()=>resolve(); image.onerror=()=>reject(new Error("No se pudo decodificar la captura.")); });
+      const zones = ppOcrZones.length ? ppOcrZones : [{id:"full",label:"IMAGEN COMPLETA",x:0,y:0,width:1,height:1}];
+      const results: Array<{label:string;text:string}> = [];
+      for (const zone of zones) {
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1,Math.round(image.naturalWidth*zone.width));
+        canvas.height = Math.max(1,Math.round(image.naturalHeight*zone.height));
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("No se pudo preparar el recorte de la zona.");
+        context.drawImage(image,Math.round(image.naturalWidth*zone.x),Math.round(image.naturalHeight*zone.y),canvas.width,canvas.height,0,0,canvas.width,canvas.height);
+        const blob = await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("No se pudo recortar la zona.")),"image/png"));
+        const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
+        const result = await invoke<{text:string;imageDataUrl:string;diagnostics:string;capturedAt:string}>("analyze_pp_ocr_image",{imageBytes:bytes,fileName:`ppocr-zone-${zone.id}.png`});
+        results.push({label:zone.label,text:result.text});
+      }
+      const text = results.map(item=>`[ ${item.label} ]\\n${item.text}`).join("\\n\\n");
+      setPpOcrZoneResults(results);
+      setPpOcrResult({text,imageDataUrl:ppOcrSourceUrl,diagnostics:`Motor: PP-OCRv6 Small · análisis independiente por zonas\\nZonas analizadas: ${zones.length}\\nCada zona se recortó antes de ejecutar el reconocimiento.\\nLas zonas guardadas usan coordenadas normalizadas (0–1).\\nCaptura: ${image.naturalWidth}×${image.naturalHeight}`,capturedAt:new Date().toISOString()});
+      setPpOcrStatus(`ANÁLISIS COMPLETADO · ${zones.length} zona(s).`);
+    } catch(reason) { setPpOcrStatus("ERROR PP-OCRv6 · "+String(reason)); }
+    finally { setPpOcrBusy(false); }
   }
 
   async function capturePpOcrNow(source: string = "botón de prueba") {
@@ -979,13 +1018,23 @@ export function App() {
           </div>
         </div>
         <div className="pp-ocr-upload">
-          <label htmlFor="pp-ocr-image-upload">ANALIZAR UNA CAPTURA GUARDADA</label>
-          <input id="pp-ocr-image-upload" type="file" accept="image/png,image/jpeg" disabled={ppOcrBusy} onChange={event => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
-            if (file) void analyzePpOcrUpload(file);
-          }}/>
-          <small>Selecciona una imagen PNG o JPG (máximo 25 MB). Se procesa localmente.</small>
+          <label htmlFor="pp-ocr-image-upload">CARGAR CAPTURA PARA DEFINIR ZONAS</label>
+          <input id="pp-ocr-image-upload" type="file" accept="image/png,image/jpeg" disabled={ppOcrBusy} onChange={event => { const file=event.currentTarget.files?.[0]; event.currentTarget.value=""; if(file) void analyzePpOcrUpload(file); }}/>
+          <small>PNG/JPG hasta 25 MB. Dibuja rectángulos sobre la captura para indicar qué partes debe leer PP-OCRv6.</small>
+          {ppOcrSourceUrl && <div className="pp-ocr-zone-editor">
+            <div className="pp-ocr-zone-toolbar">
+              <input aria-label="Nombre de la zona OCR" value={ppOcrZoneLabel} onChange={event=>setPpOcrZoneLabel(event.target.value)} placeholder="Nombre de zona"/>
+              <button type="button" className="secondary-action" disabled={!ppOcrZoneDraft} onClick={savePpOcrZone}>GUARDAR ZONA</button>
+              <button type="button" className="secondary-action" onClick={()=>{setPpOcrZones([]);localStorage.removeItem("starlight.ppOcrZones");setPpOcrZoneDraft(null);setPpOcrStatus("Zonas eliminadas.");}}>BORRAR ZONAS</button>
+              <button type="button" disabled={ppOcrBusy} onClick={()=>void analyzePpOcrZones()}>{ppOcrBusy?"ANALIZANDO…":"ANALIZAR ZONAS"}</button>
+            </div>
+            <div className="pp-ocr-zone-canvas" onPointerDown={event=>{const r=event.currentTarget.getBoundingClientRect();const x=Math.max(0,Math.min(1,(event.clientX-r.left)/r.width));const y=Math.max(0,Math.min(1,(event.clientY-r.top)/r.height));setPpOcrZoneStart({x,y});setPpOcrZoneDraft({x,y,width:0,height:0});event.currentTarget.setPointerCapture(event.pointerId);}} onPointerMove={event=>{if(!ppOcrZoneStart)return;const r=event.currentTarget.getBoundingClientRect();const x=Math.max(0,Math.min(1,(event.clientX-r.left)/r.width));const y=Math.max(0,Math.min(1,(event.clientY-r.top)/r.height));setPpOcrZoneDraft({x:Math.min(x,ppOcrZoneStart.x),y:Math.min(y,ppOcrZoneStart.y),width:Math.abs(x-ppOcrZoneStart.x),height:Math.abs(y-ppOcrZoneStart.y)});}} onPointerUp={()=>setPpOcrZoneStart(null)}>
+              <img src={ppOcrSourceUrl} alt="Captura para definir zonas PP-OCRv6"/>
+              {ppOcrZones.map(zone=><div key={zone.id} className="pp-ocr-zone-box" style={{left:`${zone.x*100}%`,top:`${zone.y*100}%`,width:`${zone.width*100}%`,height:`${zone.height*100}%`}}><span>{zone.label}</span></div>)}
+              {ppOcrZoneDraft && <div className="pp-ocr-zone-box is-draft" style={{left:`${ppOcrZoneDraft.x*100}%`,top:`${ppOcrZoneDraft.y*100}%`,width:`${ppOcrZoneDraft.width*100}%`,height:`${ppOcrZoneDraft.height*100}%`}}/>}
+            </div>
+            <p className="telemetry-status">{ppOcrZones.length?ppOcrZones.map(z=>z.label).join(" · "):"Sin zonas definidas: se analizará la imagen completa."}</p>
+          </div>}
         </div>
         <p className={ppOcrStatus.startsWith("ERROR") ? "pp-ocr-status is-error" : "pp-ocr-status"}>{ppOcrStatus}</p>
         {ppOcrResult && <div className="pp-ocr-result">

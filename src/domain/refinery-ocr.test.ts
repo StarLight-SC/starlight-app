@@ -26,7 +26,7 @@ describe("refinery OCR parser", () => {
       "MATERIAL INERTE 0 238 0",
       "PRECIO TOTAL 162.00 UEC",
       "PROCESANDO",
-      "TIEMPO DE",
+      "TIEMPO RESTANTE",
       "17m 20s"
     ].join("\n");
     const result = parseRefineryOcrText(capture);
@@ -149,7 +149,7 @@ describe("refinery OCR parser", () => {
       "[UBICACIÓN]", "// SISTEMA DE REFINERIA C47.02", "HUR-L2", "ESTACIÓN", "FAITHFUL", "DREAM", "CENTRO", "DE", "REFINAMIENTO",
       "[NAVE / VEHÍCULO]", "SELECCIÓN", "DE", "MATERIALES", "MISC", "Prospector",
       "[PRECIO TOTAL]", "PRRCIO", "TOTAL", "158.00", "UEC",
-      "[ESTADO / TEMPORIZADOR]", "PROCESANDO", "03", "TIEMPO", "DE", "30m", "54s",
+      "[ESTADO / TEMPORIZADOR]", "TIEMPO", "DE", "31m", "02s",
       "[PROCESAMIENTO / RENDIMIENTO]", "SELECCIÓN", "DE", "PROCESAMIENTO,", "RENDIMIENTO", "Y", "COSTOS", "02", "Intercambio", "de", "Ferron",
       "[TABLA DE MATERIALES]", "RENDIMIENTO", "ALTO", "COSTE", "MODERADO", "MUY", "LENTO",
       "MATERIALES", "SELECCIONADOSALIDAD", "CANTIDA", "PRODUC", "REFINA",
@@ -157,7 +157,7 @@ describe("refinery OCR parser", () => {
       "UNDIJM", "[FBR]", "886", "847", "384", "MATERIAL", "INERTE", "o", "8",
       "LIMINIO", "CFBR]", "511", "47", "21"
     ].join("\n");
-    const confirmed = ["[NOMBRES COMPLETOS DE MATERIALES]", "CORUNDUM", "CFBRI", "CORUNDUM", "[FBRI", "CORUNDUM", "CFBRI", "ALUMINIO", "CFBRI"].join("\n");
+    const confirmed = ["[NOMBRES COMPLETOS DE MATERIALES]", "PROCESANDO", "TIEMPO RESTANTE", "30m", "54s", "CORUNDUM", "CFBRI", "CORUNDUM", "[FBRI", "CORUNDUM", "CFBRI", "ALUMINIO", "CFBRI"].join("\n");
     const result = reconcileRefineryOcr(setup, confirmed);
     expect(result).not.toBeNull();
     expect(result?.observation.processing).toBe(true);

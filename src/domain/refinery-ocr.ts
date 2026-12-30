@@ -60,7 +60,7 @@ function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
   const materialNames = [
     "CORUNDUM", "QUANTANIUM", "LARANITE", "TARANITE", "TUNGSTENO",
     "TUNGSTEN", "ALUMINIO", "ALUMINUM", "COBRE", "COPPER", "ORO", "GOLD",
-    "HEPHAESTANITE", "BEXALITE", "AGRICIUM", "BORASE", "GALLITE",
+    "HEPHAESTANITE", "BEXALITE", "AGRICIUM", "BORASE", "GALLITE", "SAVRILIUM",
     "HADANITE", "KOPION", "BERYL", "INERT MATERIAL", "MATERIAL INERTE"
   ];
   for (const raw of lines.slice(header + 1, end > header ? end : undefined)) {
@@ -217,11 +217,13 @@ function normalizedOcrLines(text: string): string[] {
 }
 
 function extractTimerForLabel(lines: string[], labelPattern: RegExp): string | null {
-  const labelIndex = lines.findIndex(line => labelPattern.test(line));
-  if (labelIndex < 0) return null;
-  const tail = lines.slice(labelIndex, labelIndex + 4).join(" ").replace(/\s+/g, " ");
-  const label = labelPattern.exec(tail);
-  return label ? parseTimer(tail.slice(label.index + label[0].length)) : null;
+  // OCR frequently splits labels and countdowns across separate text rows
+  // (for example: "TIEMPO" / "DE" / "30m" / "54s"). Search the joined
+  // reading order so fragmented labels and timers remain recoverable.
+  const joined = lines.join(" ").replace(/\s+/g, " ");
+  const label = labelPattern.exec(joined);
+  if (!label) return null;
+  return parseTimer(joined.slice(label.index + label[0].length));
 }
 
 function extractTimerAcrossLines(lines: string[]): string | null {

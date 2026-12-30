@@ -305,32 +305,59 @@ export function App() {
             observation.operationId = stagedSetup.operationId ?? crypto.randomUUID();
             observation.method = stagedSetup.method ?? observation.method;
             observation.selectedShip = stagedSetup.selectedShip ?? observation.selectedShip;
-            observation.totalCostUec = stagedSetup.totalCostUec ?? observation.totalCostUec;
-            observation.materials = observation.materials.map(live => {
-              const configured = stagedSetup!.materials.find(item => normalizeName(item.material) === normalizeName(live.material));
-              if (!configured) return live;
-              const configuredGrades = configured.qualityBreakdown ?? [{
-                quality: configured.quality, quantityCscu: configured.quantityCscu, quantityScu: configured.quantityScu,
-                yieldScu: configured.yieldScu, toDo: null, done: null, yieldCscu: configured.yieldCscu
-              }];
-              const liveGrades = live.qualityBreakdown ?? [{
-                quality: live.quality, quantityCscu: live.quantityCscu, quantityScu: live.quantityScu,
-                yieldScu: live.yieldScu, toDo: live.toDo, done: live.done, yieldCscu: live.yieldCscu
-              }];
-              const mergedGrades = liveGrades.map(grade => {
-                const source = configuredGrades.find(item => item.quality === grade.quality);
-                return source ? { ...grade, quantityCscu: source.quantityCscu ?? null, quantityScu: source.quantityScu ?? null } : grade;
-              });
-              const totalQuantityCscu = mergedGrades.reduce((sum, item) => sum + (item.quantityCscu ?? 0), 0);
-              return {
-                ...live,
-                quantityCscu: totalQuantityCscu || null,
-                quantityScu: totalQuantityCscu ? Math.round(totalQuantityCscu / 10 * 100) / 100 : null,
-                qualityBreakdown: mergedGrades
-              };
-            });
+            observation.totalCostUec = stagedSetup.totalCostUec;
             usedSetup = true;
           }
+
+          // Phase 2 is a name-correction pass only. All numeric values
+          // (quality-associated input quantity and production) remain those
+          // captured in phase 1. Match rows by quality, never by OCR name.
+          const numericSource = stagedSetup?.materials ?? existingQueueRecord?.materials ?? [];
+          const sourceGrades = numericSource.flatMap(item => item.qualityBreakdown ?? [{
+            quality: item.quality,
+            quantityCscu: item.quantityCscu,
+            quantityScu: item.quantityScu,
+            yieldScu: item.yieldScu,
+            yieldCscu: item.yieldCscu,
+            toDo: null,
+            done: null
+          }]);
+          observation.materials = observation.materials.map(live => {
+            const liveGrades = live.qualityBreakdown ?? [{
+              quality: live.quality,
+              quantityCscu: null,
+              quantityScu: null,
+              yieldScu: null,
+              yieldCscu: null,
+              toDo: null,
+              done: null
+            }];
+            const correctedGrades = liveGrades.map(grade => {
+              const source = sourceGrades.find(item => item.quality != null && item.quality === grade.quality);
+              return {
+                ...grade,
+                quantityCscu: source?.quantityCscu ?? null,
+                quantityScu: source?.quantityScu ?? null,
+                yieldCscu: source?.yieldCscu ?? null,
+                yieldScu: source?.yieldScu ?? null,
+                toDo: null,
+                done: null
+              };
+            });
+            const quantityCscu = correctedGrades.every(item => item.quantityCscu == null)
+              ? null : correctedGrades.reduce((sum, item) => sum + (item.quantityCscu ?? 0), 0);
+            const yieldCscu = correctedGrades.every(item => item.yieldCscu == null)
+              ? null : correctedGrades.reduce((sum, item) => sum + (item.yieldCscu ?? 0), 0);
+            return {
+              ...live,
+              quality: correctedGrades.length === 1 ? correctedGrades[0].quality : null,
+              quantityCscu,
+              quantityScu: quantityCscu == null ? null : Math.round(quantityCscu / 10 * 100) / 100,
+              yieldCscu,
+              yieldScu: yieldCscu == null ? null : Math.round(yieldCscu / 100 * 100) / 100,
+              qualityBreakdown: correctedGrades.length > 1 ? correctedGrades : undefined
+            };
+          });
 
           const structuredObservation = { ...observation };
           const queueSnapshotsKey = "starlight.refineryQueueSnapshots";

@@ -174,18 +174,9 @@ export function applyRefinerySnapshot(
       if (row.operationId) existing.operationId = row.operationId;
       existing.timerText=row.timerText!.trim(); existing.remainingSeconds=remainingSeconds; existing.timerUpdatedAt=observedAt;
       existing.durationSeconds=Math.max(existing.durationSeconds??remainingSeconds,remainingSeconds);
-      for(const incoming of row.materials){
-        const key=normalize(incoming.material); let target=existing.materials.find(item=>normalize(item.material)===key);
-        if(!target){existing.materials.push({...incoming});continue;}
-        const grades=target.qualityBreakdown??[{quality:target.quality,quantityCscu:target.quantityCscu,quantityScu:target.quantityScu,yieldScu:target.yieldScu,toDo:null,done:null,yieldCscu:target.yieldCscu}];
-        const updates=incoming.qualityBreakdown??[{quality:incoming.quality,quantityCscu:incoming.quantityCscu,quantityScu:incoming.quantityScu,yieldScu:incoming.yieldScu,toDo:null,done:null,yieldCscu:incoming.yieldCscu}];
-        for(const grade of updates){const prior=grades.find(item=>item.quality===grade.quality);if(!prior)grades.push({...grade});else{if(grade.quantityCscu!=null){prior.quantityCscu=grade.quantityCscu;prior.quantityScu=grade.quantityScu??prior.quantityScu;}if(grade.yieldCscu!=null){prior.yieldCscu=grade.yieldCscu;prior.yieldScu=grade.yieldScu;}}}
-        target.qualityBreakdown=grades;target.quality=null;
-        target.quantityCscu=grades.every(item=>item.quantityCscu==null)?null:grades.reduce((sum,item)=>sum+(item.quantityCscu??0),0);
-        target.quantityScu=target.quantityCscu==null?null:Math.round(target.quantityCscu/100*100)/100;
-        target.yieldCscu=grades.every(item=>item.yieldCscu==null)?null:grades.reduce((sum,item)=>sum+(item.yieldCscu??0),0);
-        target.yieldScu=target.yieldCscu==null?null:Math.round(target.yieldCscu/100*100)/100;
-      }
+      // Phase 2 supplies corrected material names only. Numeric fields were
+      // copied from the phase-1 quote by matching quality in the caller.
+      existing.materials = copyMaterials(row.materials);
       if(row.method?.trim())existing.method=row.method.trim();if(row.location?.trim())existing.location=row.location.trim();if(row.selectedShip?.trim())existing.selectedShip=row.selectedShip.trim();if(row.totalCostUec!=null)existing.totalCostUec=row.totalCostUec;
       continue;
     }

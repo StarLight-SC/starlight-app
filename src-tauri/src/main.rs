@@ -1743,6 +1743,7 @@ fn main() {
             test_refinery_ocr,
             capture_refinery_ocr_now,
             capture_pp_ocr_now,
+            analyze_pp_ocr_image,
             recognize_refinery_image_file,
             save_refinery_ocr_config,
             get_monitor_status,

@@ -244,7 +244,7 @@ export function App() {
 
           const observation = parseRefineryOcrText(payload);
           if (!observation) {
-            const normalizedText = payload.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLocaleUpperCase();
+            const normalizedText = payload.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleUpperCase();
             if (normalizedText.includes("MATERIALES PRODUCIDOS") || (normalizedText.includes("TIEMPO RESTANTE") && normalizedText.includes("PROCESANDO"))) {
               setRefineryQueueState({ status: "error", message: "No se pudieron leer o validar los datos de la cola." });
             } else if (normalizedText.includes("SELECCION DE MATERIALES") || normalizedText.includes("SISTEMA DE REFINERIA") || normalizedText.includes("REFINERY SYSTEM")) {

@@ -44,6 +44,10 @@ export function App() {
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
   const [refineryOcrCapture, setRefineryOcrCapture] = useState<RefineryOcrCapture | null>(null);
   const [ocrFilePreview, setOcrFilePreview] = useState("");
+  const [ocrTestSetupPath, setOcrTestSetupPath] = useState("");
+  const [ocrTestSetupUrl, setOcrTestSetupUrl] = useState("");
+  const [ocrTestConfirmedPath, setOcrTestConfirmedPath] = useState("");
+  const [ocrTestConfirmedUrl, setOcrTestConfirmedUrl] = useState("");
   const [ocrEditorImagePath, setOcrEditorImagePath] = useState("");
   const [ocrEditorImageUrl, setOcrEditorImageUrl] = useState("");
   const [ocrConfirmedImagePath, setOcrConfirmedImagePath] = useState("");
@@ -526,82 +530,45 @@ export function App() {
     } catch (reason) { setGameWindowStatus("No se pudo detectar el juego: " + String(reason)); }
   }
 
+  async function chooseOcrTestImage(phase: "setup" | "confirmed") {
+    setOcrFilePreview("");
+    const selected = await open({ multiple: false, directory: false, title: phase === "setup" ? "Seleccionar imagen de prueba · Pantalla 1" : "Seleccionar imagen de prueba · Pantalla 2", filters: [{ name: "Imágenes", extensions: ["png", "jpg", "jpeg"] }] });
+    if (typeof selected !== "string") return;
+    if (phase === "setup") { setOcrTestSetupPath(selected); setOcrTestSetupUrl(""); }
+    else { setOcrTestConfirmedPath(selected); setOcrTestConfirmedUrl(""); }
+    setOcrFileStatus("Cargando imagen de prueba…");
+    try {
+      const dataUrl = await invoke<string>("load_ocr_reference_image", { path: selected });
+      if (phase === "setup") setOcrTestSetupUrl(dataUrl); else setOcrTestConfirmedUrl(dataUrl);
+      setOcrFileStatus(phase === "setup" ? "Imagen de prueba 1 cargada." : "Imagen de prueba 2 cargada.");
+    } catch (reason) { setOcrFileStatus("No se pudo cargar la imagen de prueba: " + String(reason)); }
+  }
+
   async function testOcrImageFile() {
     setError("");
     setOcrFilePreview("");
-    if (!ocrEditorImagePath || !ocrConfirmedImagePath) {
-      setOcrFileStatus("Carga primero las dos capturas de referencia: configuración y cola confirmada.");
-      return;
-    }
-    setOcrFileName(
-      (ocrEditorImagePath.split(/[\\/]/).pop() ?? "Pantalla 1") +
-      " + " +
-      (ocrConfirmedImagePath.split(/[\\/]/).pop() ?? "Pantalla 2")
-    );
-    setOcrFileStatus("Procesando las dos capturas guardadas por separado con sus regiones correspondientes…");
+    if (!ocrTestSetupPath || !ocrTestConfirmedPath) { setOcrFileStatus("Selecciona las dos imágenes independientes en este panel de prueba."); return; }
+    if (!refineryOcrConfig.regions.length || !refineryOcrConfig.confirmedRegions.length) { setOcrFileStatus("Faltan regiones en el perfil: configura y guarda las zonas de ambas pantallas en el editor superior."); return; }
+    setOcrFileName((ocrTestSetupPath.split(/[\\/]/).pop() ?? "Prueba pantalla 1") + " + " + (ocrTestConfirmedPath.split(/[\\/]/).pop() ?? "Prueba pantalla 2"));
+    setOcrFileStatus("Procesando las imágenes independientes con las regiones guardadas…");
     try {
       const [setupText, confirmedText] = await Promise.all([
-        invoke<string>("recognize_refinery_image_file", {
-          path: ocrEditorImagePath,
-          regions: refineryOcrConfig.regions
-        }),
-        invoke<string>("recognize_refinery_image_file", {
-          path: ocrConfirmedImagePath,
-          regions: refineryOcrConfig.confirmedRegions
-        })
+        invoke<string>("recognize_refinery_image_file", { path: ocrTestSetupPath, regions: refineryOcrConfig.regions }),
+        invoke<string>("recognize_refinery_image_file", { path: ocrTestConfirmedPath, regions: refineryOcrConfig.confirmedRegions })
       ]);
       const setup = parseRefinerySetupSnapshot(setupText);
       const confirmed = parseRefineryOcrText(confirmedText);
       const report = [
-        "===== CAPTURA 1 · CONFIGURACIÓN =====",
-        setupText || "(Sin texto OCR)",
-        "",
-        "===== CAPTURA 2 · COLA CONFIRMADA =====",
-        confirmedText || "(Sin texto OCR)",
-        "",
+        "===== IMAGEN DE PRUEBA 1 · CONFIGURACIÓN =====", setupText || "(Sin texto OCR)", "",
+        "===== IMAGEN DE PRUEBA 2 · COLA CONFIRMADA =====", confirmedText || "(Sin texto OCR)", "",
         "===== CONTRASTE DE LAS DOS FASES =====",
         setup ? "Configuración reconocida: " + setup.materials.length + " materiales." : "Configuración: no se pudo estructurar una orden con los datos reconocidos.",
         confirmed ? "Cola confirmada reconocida: orden " + confirmed.workOrderNumber + ", " + confirmed.materials.length + " materiales, temporizador " + confirmed.timerText + "." : "Cola confirmada: no se pudo estructurar una orden en procesamiento.",
-        setup && confirmed
-          ? "Coincidencia de materiales: " + setup.materials.filter(initial => confirmed.materials.some(live => live.material.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toUpperCase() === initial.material.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toUpperCase())).length + " de " + setup.materials.length + "."
-          : "No se realiza el contraste estructurado porque falta una de las dos lecturas."
-      ].join("\n");
+        setup && confirmed ? "Coincidencia de materiales: " + setup.materials.filter(initial => confirmed.materials.some(live => live.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase() === initial.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase())).length + " de " + setup.materials.length + "." : "No se realiza el contraste estructurado porque falta una de las dos lecturas."
+      ].join("\\n");
       setOcrFilePreview(report);
-      setOcrFileStatus("Prueba de ambas capturas completada. No se ha iniciado Star Citizen ni se ha creado ninguna actividad.");
-    } catch (reason) {
-      setOcrFileStatus("No se pudieron procesar las dos capturas: " + String(reason));
-    }
-  }
-
-  async function chooseOcrReferenceImage(view: "initial" | "confirmed") {
-    setOcrFilePreview("");
-    const selected = await open({
-      multiple: false,
-      directory: false,
-      title: view === "initial" ? "Seleccionar captura 1 · Configuración" : "Seleccionar captura 2 · Cola confirmada",
-      filters: [{ name: "Imágenes", extensions: ["png", "jpg", "jpeg"] }]
-    });
-    if (typeof selected !== "string") return;
-    if (view === "initial") {
-      setOcrEditorImagePath(selected);
-      setOcrEditorImageUrl("");
-    } else {
-      setOcrConfirmedImagePath(selected);
-      setOcrConfirmedImageUrl("");
-    }
-    setOcrFileStatus(view === "initial" ? "Cargando captura 1…" : "Cargando captura 2…");
-    try {
-      const dataUrl = await invoke<string>("load_ocr_reference_image", { path: selected });
-      if (view === "initial") setOcrEditorImageUrl(dataUrl);
-      else setOcrConfirmedImageUrl(dataUrl);
-      setOcrFileStatus(view === "initial"
-        ? "Captura 1 cargada. Ahora carga la captura 2 de cola confirmada."
-        : "Captura 2 cargada. Ya puedes probar ambas capturas.");
-    } catch (reason) {
-      if (view === "initial") setOcrEditorImagePath("");
-      else setOcrConfirmedImagePath("");
-      setOcrFileStatus("No se pudo cargar la captura: " + String(reason));
-    }
+      setOcrFileStatus("Prueba completada con imágenes independientes. No se ha iniciado Star Citizen ni se ha creado ninguna actividad.");
+    } catch (reason) { setOcrFileStatus("No se pudieron procesar las imágenes de prueba: " + String(reason)); }
   }
 
   async function testRefineryOcr() {
@@ -791,17 +758,15 @@ export function App() {
         </div>}
         {refineryOcrPreview && <pre className="refinery-ocr-preview">{refineryOcrPreview}</pre>}
         <div className="ocr-file-test">
-          <h4>PRUEBA OCR CON LAS DOS CAPTURAS GUARDADAS</h4>
-          <p>Carga aquí las dos imágenes de referencia. No necesitas abrir Star Citizen. Cada captura se procesa con sus propias regiones y después se comparan los materiales detectados. Esta prueba no crea órdenes ni modifica la actividad.</p>
-          <div className="ocr-actions">
-            <button type="button" className="secondary-action" onClick={() => void chooseOcrReferenceImage("initial")}>CARGAR CAPTURA 1 · CONFIGURACIÓN</button>
-            <button type="button" className="secondary-action" onClick={() => void chooseOcrReferenceImage("confirmed")}>CARGAR CAPTURA 2 · COLA CONFIRMADA</button>
-          </div>
-          <p className="telemetry-status">Pantalla 1: {ocrEditorImagePath ? ocrEditorImagePath.split(/[\\/]/).pop() : "SIN CARGAR"}</p>
-          <p className="telemetry-status">Pantalla 2: {ocrConfirmedImagePath ? ocrConfirmedImagePath.split(/[\\/]/).pop() : "SIN CARGAR"}</p>
-          <div className="ocr-actions">
-            <button type="button" disabled={!ocrEditorImagePath || !ocrConfirmedImagePath || !ocrEditorImageUrl || !ocrConfirmedImageUrl} onClick={testOcrImageFile}>PROBAR LAS DOS CAPTURAS</button>
-          </div>
+          <h4>PRUEBA OCR · IMÁGENES INDEPENDIENTES</h4>
+          <p>Estas imágenes son distintas de las referencias usadas arriba para dibujar las regiones. Selecciona aquí dos capturas de prueba; se analizarán aplicando las coordenadas guardadas en el perfil de pantalla 1 y pantalla 2. No necesitas abrir Star Citizen.</p>
+          <div className="pathbar"><strong>IMAGEN DE PRUEBA · PANTALLA 1</strong><button type="button" className="secondary-action" onClick={() => void chooseOcrTestImage("setup")}>SELECCIONAR IMAGEN 1…</button></div>
+          <p className="telemetry-status">{ocrTestSetupPath ? ocrTestSetupPath.split(/[\\/]/).pop() : "Sin imagen de prueba 1 seleccionada"}</p>
+          {ocrTestSetupUrl && <img src={ocrTestSetupUrl} alt="Imagen independiente de prueba OCR de pantalla 1" style={{display:"block",width:"100%",maxHeight:"220px",objectFit:"contain",background:"#080b10",borderRadius:"8px"}}/>}
+          <div className="pathbar"><strong>IMAGEN DE PRUEBA · PANTALLA 2</strong><button type="button" className="secondary-action" onClick={() => void chooseOcrTestImage("confirmed")}>SELECCIONAR IMAGEN 2…</button></div>
+          <p className="telemetry-status">{ocrTestConfirmedPath ? ocrTestConfirmedPath.split(/[\\/]/).pop() : "Sin imagen de prueba 2 seleccionada"}</p>
+          {ocrTestConfirmedUrl && <img src={ocrTestConfirmedUrl} alt="Imagen independiente de prueba OCR de pantalla 2" style={{display:"block",width:"100%",maxHeight:"220px",objectFit:"contain",background:"#080b10",borderRadius:"8px"}}/>}
+          <div className="ocr-actions"><button className="secondary-action" disabled={!ocrTestSetupPath || !ocrTestConfirmedPath} onClick={testOcrImageFile}>EJECUTAR PRUEBA OCR DE AMBAS IMÁGENES</button></div>
           <p className="telemetry-status" role="status">{ocrFileName ? ocrFileName + " · " : ""}{ocrFileStatus}</p>
           {ocrFilePreview && <pre className="refinery-ocr-preview">{ocrFilePreview}</pre>}
         </div>

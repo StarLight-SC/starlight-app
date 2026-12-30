@@ -761,6 +761,30 @@ export function App() {
     setPpOcrShortcut(shortcut);
   }
 
+  async function analyzePpOcrUpload(file: File) {
+    if (ppOcrBusy) return;
+    if (!/^image\\/(png|jpeg|webp|bmp)$/i.test(file.type)) {
+      setPpOcrStatus("ERROR PP-OCRv6 · Selecciona una imagen PNG, JPG, WEBP o BMP.");
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setPpOcrStatus("ERROR PP-OCRv6 · La imagen supera el límite de 25 MB.");
+      return;
+    }
+    setPpOcrBusy(true);
+    setPpOcrStatus("Analizando la imagen seleccionada con PP-OCRv6 Small…");
+    try {
+      const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
+      const result = await invoke<{text:string;imageDataUrl:string;diagnostics:string;capturedAt:string}>("analyze_pp_ocr_image", { imageBytes: bytes, fileName: file.name });
+      setPpOcrResult(result);
+      setPpOcrStatus("IMAGEN ANALIZADA CORRECTAMENTE · " + file.name);
+    } catch (reason) {
+      setPpOcrStatus("ERROR PP-OCRv6 · " + String(reason));
+    } finally {
+      setPpOcrBusy(false);
+    }
+  }
+
   async function capturePpOcrNow(source: string = "botón de prueba") {
     if (ppOcrBusy) return;
     setPpOcrBusy(true);
@@ -953,6 +977,15 @@ export function App() {
             <button type="button" disabled={ppOcrBusy} onClick={() => void capturePpOcrNow()}>{ppOcrBusy ? "PROCESANDO…" : "PROBAR CAPTURA + PP-OCRv6"}</button>
             <small>La primera ejecución puede tardar más porque descarga los modelos.</small>
           </div>
+        </div>
+        <div className="pp-ocr-upload">
+          <label htmlFor="pp-ocr-image-upload">ANALIZAR UNA CAPTURA GUARDADA</label>
+          <input id="pp-ocr-image-upload" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" disabled={ppOcrBusy} onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) void analyzePpOcrUpload(file);
+          }}/>
+          <small>Selecciona una imagen PNG, JPG, WEBP o BMP (máximo 25 MB). Se procesa localmente.</small>
         </div>
         <p className={ppOcrStatus.startsWith("ERROR") ? "pp-ocr-status is-error" : "pp-ocr-status"}>{ppOcrStatus}</p>
         {ppOcrResult && <div className="pp-ocr-result">

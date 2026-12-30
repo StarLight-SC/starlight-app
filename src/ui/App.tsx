@@ -764,7 +764,7 @@ export function App() {
   async function analyzePpOcrUpload(file: File) {
     if (ppOcrBusy) return;
     if (!/^image\\/(png|jpeg|webp|bmp)$/i.test(file.type)) {
-      setPpOcrStatus("ERROR PP-OCRv6 · Selecciona una imagen PNG, JPG, WEBP o BMP.");
+      setPpOcrStatus("ERROR PP-OCRv6 · Selecciona una imagen PNG o JPG.");
       return;
     }
     if (file.size > 25 * 1024 * 1024) {
@@ -980,12 +980,12 @@ export function App() {
         </div>
         <div className="pp-ocr-upload">
           <label htmlFor="pp-ocr-image-upload">ANALIZAR UNA CAPTURA GUARDADA</label>
-          <input id="pp-ocr-image-upload" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" disabled={ppOcrBusy} onChange={event => {
+          <input id="pp-ocr-image-upload" type="file" accept="image/png,image/jpeg" disabled={ppOcrBusy} onChange={event => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
             if (file) void analyzePpOcrUpload(file);
           }}/>
-          <small>Selecciona una imagen PNG, JPG, WEBP o BMP (máximo 25 MB). Se procesa localmente.</small>
+          <small>Selecciona una imagen PNG o JPG (máximo 25 MB). Se procesa localmente.</small>
         </div>
         <p className={ppOcrStatus.startsWith("ERROR") ? "pp-ocr-status is-error" : "pp-ocr-status"}>{ppOcrStatus}</p>
         {ppOcrResult && <div className="pp-ocr-result">

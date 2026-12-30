@@ -62,12 +62,13 @@ describe("refinery OCR work-order lifecycle", () => {
     expect(activityId).toBe(operationId);
     const updated = applyRefinerySnapshot(quoteMatchedQueue, [row({
       operationId, timerText: "52m 10s",
-      materials: [{ ...materials[0], yieldScu: 61 }]
+      materials: [{ ...materials[0], yieldCscu: 6100, yieldScu: 61 }]
     })], "2026-12-28T10:00:10.000Z")!;
     expect(updated.id).toBe(activityId);
     expect(updated.queues).toHaveLength(1);
     expect(updated.queues[0].operationId).toBe(operationId);
     expect(updated.queues[0].remainingSeconds).toBe(3130);
+    expect(updated.queues[0].materials[0].yieldCscu).toBe(6100);
     expect(updated.queues[0].materials[0].yieldScu).toBe(61);
   });
 

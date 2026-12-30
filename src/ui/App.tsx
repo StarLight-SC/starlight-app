@@ -763,7 +763,7 @@ export function App() {
 
   async function analyzePpOcrUpload(file: File) {
     if (ppOcrBusy) return;
-    if (!/^image\\/(png|jpeg|webp|bmp)$/i.test(file.type)) {
+    if (!/^image\/(png|jpeg)$/i.test(file.type)) {
       setPpOcrStatus("ERROR PP-OCRv6 · Selecciona una imagen PNG o JPG.");
       return;
     }

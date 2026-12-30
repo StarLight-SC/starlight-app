@@ -7,7 +7,7 @@ function normalizeMaterial(value: string) {
   return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/\s+/g, " ").trim();
 }
 function parseTimer(text: string) {
-  return text.match(/\b(?:(?:\d{1,2}h\s*)?(?:\d{1,2}m\s*)?\d{1,2}s|\d{1,3}:\d{2}(?::\d{2})?)\b/i)?.[0]?.trim() ?? null;
+  return text.match(/\b(?:(?:\d{1,2}h\s*)?(?:\d{1,2}m(?:\s*\d{1,2}s)?|\d{1,2}s)|\d{1,3}:\d{2}(?::\d{2})?)\b/i)?.[0]?.trim() ?? null;
 }
 function round2(value: number) { return Math.round(value * 100) / 100; }
 

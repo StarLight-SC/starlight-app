@@ -6,7 +6,7 @@ import { register, unregister } from "@tauri-apps/plugin-global-shortcut";
 import { parseCommerceLine, ACTIVITY_CATEGORIES, type ActivityCategory, type CommerceEvent } from "../domain/commerce";
 import { UpdateNotice } from "./UpdateNotice";
 import { applyRefinerySnapshot, getRefineryRemainingSeconds, type RefineryActivity } from "../domain/refinery";
-import { parseRefineryOcrText, parseRefinerySetupSnapshot } from "../domain/refinery-ocr";
+import { reconcileRefineryOcr } from "../domain/refinery-ocr";
 
 type LogLinePayload = { line: string; line_number: number };
 type VerifiedCommercePayload = { line: string; line_number: number; location: string | null };
@@ -556,18 +556,27 @@ export function App() {
         invoke<string>("recognize_refinery_image_file", { path: ocrTestSetupPath, regions: refineryOcrConfig.regions }),
         invoke<string>("recognize_refinery_image_file", { path: ocrTestConfirmedPath, regions: refineryOcrConfig.confirmedRegions })
       ]);
-      const setup = parseRefinerySetupSnapshot(setupText);
-      const confirmed = parseRefineryOcrText(confirmedText);
-      const report = [
-        "===== IMAGEN DE PRUEBA 1 · CONFIGURACIÓN =====", setupText || "(Sin texto OCR)", "",
-        "===== IMAGEN DE PRUEBA 2 · COLA CONFIRMADA =====", confirmedText || "(Sin texto OCR)", "",
-        "===== CONTRASTE DE LAS DOS FASES =====",
-        setup ? "Configuración reconocida: " + setup.materials.length + " materiales." : "Configuración: no se pudo estructurar una orden con los datos reconocidos.",
-        confirmed ? "Cola confirmada reconocida: orden " + confirmed.workOrderNumber + ", " + confirmed.materials.length + " materiales, temporizador " + confirmed.timerText + "." : "Cola confirmada: no se pudo estructurar una orden en procesamiento.",
-        setup && confirmed ? "Coincidencia de materiales: " + setup.materials.filter(initial => confirmed.materials.some(live => live.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase() === initial.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase())).length + " de " + setup.materials.length + "." : "No se realiza el contraste estructurado porque falta una de las dos lecturas."
-      ].join("\\n");
+      const consolidated = reconcileRefineryOcr(setupText, confirmedText);
+      const report = consolidated ? [
+        "===== ORDEN DE REFINERÍA · RESULTADO CONSOLIDADO =====",
+        "Identificador: " + consolidated.observation.workOrderNumber,
+        "Ubicación: " + (consolidated.observation.location ?? "NO DISPONIBLE"),
+        "Nave: " + (consolidated.observation.selectedShip ?? "NO DISPONIBLE"),
+        "Procesamiento: " + (consolidated.observation.method ?? "NO DISPONIBLE"),
+        "Precio total: " + (consolidated.observation.totalCostUec == null ? "NO DISPONIBLE" : consolidated.observation.totalCostUec + " UEC"),
+        "Estado: " + (consolidated.observation.processing ? "PROCESANDO" : "NO CONFIRMADO"),
+        "Temporizador: " + consolidated.observation.timerText,
+        "",
+        "MATERIALES CONSOLIDADOS",
+        ...consolidated.observation.materials.map(item => item.material + " · calidad " + (item.quality == null ? (item.qualityBreakdown?.map(row=>row.quality).join("/") ?? "NO DISPONIBLE") : item.quality) + " · cantidad " + (item.quantityCscu ?? "NO DISPONIBLE") + " CSCU · producción " + (item.yieldCscu ?? "NO DISPONIBLE") + " CSCU"),
+        "",
+        "MATERIALES CONFIRMADOS EN PANTALLA 2: " + (consolidated.confirmedMaterials.map(item=>item.material).join(", ") || "NINGUNO"),
+        "",
+        "OBSERVACIONES",
+        ...(consolidated.warnings.length ? consolidated.warnings : ["Sin discrepancias estructurales detectadas."])
+      ].join("\\n") : "No se pudo construir una orden consolidada: no se reconocieron materiales de configuración suficientes.";
       setOcrFilePreview(report);
-      setOcrFileStatus("Prueba completada con imágenes independientes. No se ha iniciado Star Citizen ni se ha creado ninguna actividad.");
+      setOcrFileStatus(consolidated ? "Contraste completado: se ha generado una única orden consolidada con los datos disponibles." : "No se ha podido generar una orden consolidada. Revisa las regiones y la lectura OCR.");
     } catch (reason) { setOcrFileStatus("No se pudieron procesar las imágenes de prueba: " + String(reason)); }
   }
 

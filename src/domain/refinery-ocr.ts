@@ -163,7 +163,8 @@ export function parseRefinerySetupSnapshot(text: string): RefinerySetupSnapshot 
   const costLine = lines.find(line => /PRECIO\s+TOTAL|TOTAL\s+PRICE/i.test(line));
   const costMatch = costLine?.match(/(?:PRECIO\s+TOTAL|TOTAL\s+PRICE)\s*:?\s*([\d.,]+)/i);
   const totalCostUec = costMatch ? Number(costMatch[1].replace(/\.(?=\d{3}(?:\D|$))/g, "").replace(",", ".")) : null;
-  return { method, selectedShip, location: extractLocation(lines), totalCostUec: Number.isFinite(totalCostUec) ? totalCostUec : null, materials, capturedAt: new Date().toISOString() };
+  if (totalCostUec == null || !Number.isFinite(totalCostUec)) return null;
+  return { method, selectedShip, location: extractLocation(lines), totalCostUec, materials, capturedAt: new Date().toISOString() };
 }
 
 /** Parses both the selection panel and the live processing panel. A queue is

@@ -464,6 +464,7 @@ fn refinery_context_detected(text: &str) -> bool {
     let title_anchors = [
         "sistemaderefineria", "refinerysystem", "centroderefinamiento",
         "refinerycapacity", "capacidadderefineria",
+        "faseconfiguracion", "fasecolaconfirmada",
     ];
     if title_anchors.iter().any(|anchor| normalized.contains(anchor)) {
         return true;
@@ -501,7 +502,11 @@ fn capture_refinery_probe(_config: &RefineryOcrConfig) -> Result<String, String>
     let rgba = image::RgbaImage::from_raw(width, height, pixels).ok_or_else(|| "El fotograma de detección tiene dimensiones no válidas.".to_string())?;
     let small = image::DynamicImage::ImageRgba8(rgba).thumbnail(1280, 720).grayscale().adjust_contrast(18.0);
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|error| format!("No se pudo iniciar Windows OCR: {error}"))?;
-    recognize_refinery_image(&small, &engine, &_config.regions)
+    // The probe must inspect the whole live game window. Using the
+    // setup-screen crop here would miss the confirmed queue screen because
+    // its layout is different.
+    let rows = recognize_refinery_image_rows(&small, &engine)?;
+    Ok(rows.into_iter().map(|(_, _, text)| text).collect::<Vec<_>>().join("\n"))
 }
 
 #[cfg(not(target_os = "windows"))]

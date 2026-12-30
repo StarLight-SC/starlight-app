@@ -279,16 +279,10 @@ export function reconcileRefineryOcr(setupText: string, confirmedText: string): 
 
   const method = allJoined.match(/Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i)?.[0] ?? null;
   const ship = allJoined.match(/(?:MISC\s+)?PROSPECTOR/i)?.[0] ?? null;
-  // Region labels are hard boundaries. Never let ship, price or table text
-  // leak into the location field when OCR returns fragmented rows.
-  const locationRegionStart = setupLines.findIndex(line => /^UBICACI[ÓO]N$/i.test(line.replace(/[\[\]]/g, "").trim()));
-  const locationRegionEnd = locationRegionStart >= 0
-    ? setupLines.findIndex((line, index) => index > locationRegionStart && /^\[/.test(line))
-    : -1;
-  const firstRegion = setupLines.findIndex(line => /^\[/.test(line));
-  const locationRegion = locationRegionStart >= 0
-    ? setupLines.slice(locationRegionStart + 1, locationRegionEnd > locationRegionStart ? locationRegionEnd : undefined).join(" ")
-    : setupLines.slice(0, firstRegion >= 0 ? firstRegion : setupLines.length).join(" ");
+  // Location is read only from the header area before the ship/material
+  // selection panel. This prevents later OCR regions from leaking into it.
+  const selectionStart = setupLines.findIndex(line => /SELECCI[ÓO]N\s+DE\s+MATERIALES|MATERIAL\s+SELECTION/i.test(line));
+  const locationRegion = setupLines.slice(0, selectionStart >= 0 ? selectionStart : setupLines.length).join(" ");
   const locationMatch = locationRegion.match(/\b(?:HUR|ARC|CRU|MIC|PYR)[ -]?L?\d?\s+ESTACI[ÓO]N\s+[A-ZÁÉÍÓÚÜÑ ]{3,45}?(?=\s+CENTRO\s+DE\s+REFINAMIENTO|$)/i);
   const location = locationMatch?.[0]?.replace(/\s+/g, " ").trim() ?? null;
 

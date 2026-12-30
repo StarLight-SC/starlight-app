@@ -170,8 +170,9 @@ export interface RefinerySetupSnapshot {
 /** Captures configuration-only data without creating a live Work Order. */
 export function parseRefinerySetupSnapshot(text: string): RefinerySetupSnapshot | null {
   const lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
-  const liveTimerLabel = text.match(/(?:TIEMPO\s+(?:DE|RESTANTE)|TIME\s+REMAINING|REMAINING\s+TIME)[^\n]{0,40}/i)?.[0] ?? "";
-  if (/\b(?:PROCESANDO|PROCESSING)\b/i.test(text) && parseTimer(liveTimerLabel)) return null;
+  if (/TIEMPO\s+RESTANTE|TIME\s+REMAINING|REMAINING\s+TIME|MATERIALES?\s+PRODUCIDOS|PRODUCED\s+MATERIALS|\bWORK\s+ORDER\b/i.test(text)) return null;
+  const quoteTimer = extractTimerForLabel(lines, /TIEMPO\s+DE|ESTIMATED\s+TIME|TIME\s+ESTIMATE/i);
+  if (!quoteTimer) return null;
   const materials = parseFragmentedSetupMaterials(text);
   const method = lines.find(line => /Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i.test(line))
     ?.match(/Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i)?.[0] ?? null;
@@ -189,12 +190,10 @@ export function parseRefineryOcrText(text: string): RefineryQueueObservation | n
   const lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
   const processingIndex = lines.findIndex(line => /\b(?:PROCESANDO|PROCESSING)\b/i.test(line));
   if (processingIndex < 0) return null;
-  const timerIndex = lines.findIndex((line, index) => index >= processingIndex && /TIEMPO\s+(?:DE|RESTANTE)|TIME\s+REMAINING|REMAINING\s+TIME/i.test(line));
-  if (timerIndex < 0) return null;
-  const timerText = parseTimer(lines.slice(timerIndex, timerIndex + 3).join(" "));
+  const timerText = extractTimerForLabel(lines, /TIEMPO\s+RESTANTE|TIME\s+REMAINING|REMAINING\s+TIME/i);
   if (!timerText) return null;
-  const materials = parseProcessingMaterials(lines);
-  const selectedMaterials = materials.length ? materials : parseSelectedMaterials(lines);
+  if (!lines.some(line => /MATERIALES?\s+PRODUCIDOS|PRODUCED\s+MATERIALS/i.test(line))) return null;
+  const selectedMaterials = parseProcessingMaterials(lines);
   if (!selectedMaterials.length) return null;
   const location = extractLocation(lines);
   const explicitOrder = extractWorkOrderNumber(lines);
@@ -217,10 +216,17 @@ function normalizedOcrLines(text: string): string[] {
     .filter(Boolean);
 }
 
+function extractTimerForLabel(lines: string[], labelPattern: RegExp): string | null {
+  const labelIndex = lines.findIndex(line => labelPattern.test(line));
+  if (labelIndex < 0) return null;
+  const tail = lines.slice(labelIndex, labelIndex + 4).join(" ").replace(/\s+/g, " ");
+  const label = labelPattern.exec(tail);
+  return label ? parseTimer(tail.slice(label.index + label[0].length)) : null;
+}
+
 function extractTimerAcrossLines(lines: string[]): string | null {
-  const joined = lines.join(" ").replace(/\s+/g, " ");
-  const match = joined.match(/(?:TIEMPO\s+(?:DE|RESTANTE)|TIME\s+REMAINING)[\s:] *((?:\d{1,2}h\s*)?(?:\d{1,2}m\s*)?\d{1,2}s|\d{1,3}:\d{2}(?::\d{2})?)/i);
-  return match?.[1]?.trim() ?? parseTimer(joined);
+  return extractTimerForLabel(lines, /TIEMPO\s+RESTANTE|TIME\s+REMAINING|REMAINING\s+TIME/i)
+    ?? extractTimerForLabel(lines, /TIEMPO\s+DE|ESTIMATED\s+TIME|TIME\s+ESTIMATE/i);
 }
 
 function parseFragmentedSetupMaterials(text: string): RefineryMaterialLine[] {
@@ -323,7 +329,8 @@ export function reconcileRefineryOcr(setupText: string, confirmedText: string): 
     return matched ? { ...material, material: matched } : material;
   });
 
-  const timer = extractTimerAcrossLines(confirmedLines) ?? extractTimerAcrossLines(setupLines);
+  const timer = extractTimerForLabel(confirmedLines, /TIEMPO\s+RESTANTE|TIME\s+REMAINING|REMAINING\s+TIME/i)
+    ?? extractTimerForLabel(setupLines, /TIEMPO\s+DE|ESTIMATED\s+TIME|TIME\s+ESTIMATE/i);
   const processing = /PROCESANDO|PROCESSING/i.test(confirmedJoined) || /PROCESANDO|PROCESSING/i.test(setupJoined);
   const warnings: string[] = [];
   if (!setupMaterials.length) warnings.push("No se pudieron reconstruir filas de materiales desde la captura de configuración.");

@@ -52,6 +52,8 @@ function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
 
   const end = lines.findIndex((line, index) => index > header &&
     /CAPACIDAD\s+DE\s+REFINER[IÍ]A|REFINERY\s+CAPACITY|TIEMPO\s+RESTANTE|TIME\s+REMAINING|SELECCI[ÓO]N\s+DE\s+MATERIALES|MATERIAL\s+SELECTION/i.test(line));
+  const headerText = lines[header].toLocaleUpperCase();
+  const hasInputQuantity = /\bCANTIDAD\b|\bQUANTITY\b/i.test(headerText);
   const grouped = new Map<string, RefineryMaterialLine>();
   // OCR can concatenate text from the left-hand specialization panel with a
   // result row from the central panel. Anchor the row at a recognized
@@ -78,33 +80,41 @@ function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
     // bonus is before the anchored commodity, it belongs to another panel's
     // text merged into this OCR row and is deliberately ignored.
     if (/[+-]\s*\d+(?:[.,]\d+)?\s*(?:%|\b)|[+-]\s*\d+\s*\/\s*\d+/i.test(materialAndColumns)) continue;
-    const numeric = [...materialAndColumns.matchAll(/\b(\d{1,4}|[oO][0-9]{2}|sao)\b/g)];
+    const numeric = [...materialAndColumns.matchAll(/\\b(\\d{1,4}|[oO][0-9]{2}|sao)\\b/g)];
     if (numeric.length < 2) continue;
     const material = canonicalMaterial(materialAndColumns.slice(0, numeric[0].index));
     if (!material || /INERTE|INERT/i.test(material)) continue;
 
-    const token = numeric[0][1].toLowerCase();
-    const quality = token === "sao" ? 530 : Number(token.replace(/^o/, "0"));
+    const readNumber = (token: string) => token.toLowerCase() === "sao" ? 530 : Number(token.replace(/^o/i, "0"));
+    const quality = readNumber(numeric[0][1]);
     if (!Number.isFinite(quality) || quality < 1 || quality > 1000) continue;
-    const producedToken = numeric[1][1].toLowerCase();
-    const producedCscu = Number(producedToken === "sao" ? "530" : producedToken.replace(/^o/i, "0"));
+    // Selection-style tables expose QUALITY / QUANTITY / PRODUCE. The live
+    // processing table instead exposes QUALITY / PRODUCE / TO DO / DONE.
+    const quantityCscu = hasInputQuantity && numeric.length >= 3 ? readNumber(numeric[1][1]) : null;
+    const producedCscu = readNumber(numeric[hasInputQuantity && numeric.length >= 3 ? 2 : 1][1]);
     if (!Number.isFinite(producedCscu)) continue;
 
     const key = normalizeMaterial(material);
-    const grade = { quality, quantityCscu: null, quantityScu: null, yieldScu: round2(producedCscu / 100), toDo: null, done: null, yieldCscu: producedCscu };
+    const grade = { quality, quantityCscu, quantityScu: quantityCscu == null ? null : round2(quantityCscu / 10), yieldScu: round2(producedCscu / 100), toDo: null, done: null, yieldCscu: producedCscu };
     const existing = grouped.get(key);
     if (!existing) {
-      grouped.set(key, { material, quality, quantityCscu: null, quantityScu: null, yieldScu: grade.yieldScu, yieldCscu: producedCscu, toDo: null, done: null });
+      grouped.set(key, { material, quality, quantityCscu, quantityScu: grade.quantityScu, yieldScu: grade.yieldScu, yieldCscu: producedCscu, toDo: null, done: null });
     } else {
       const grades = existing.qualityBreakdown ?? [{
         quality: existing.quality, quantityCscu: existing.quantityCscu, quantityScu: existing.quantityScu,
         yieldScu: existing.yieldScu, toDo: null, done: null, yieldCscu: existing.yieldCscu
       }];
       const prior = grades.find(item => item.quality === quality);
-      if (prior) { prior.yieldCscu = producedCscu; prior.yieldScu = grade.yieldScu; }
-      else grades.push(grade);
+      if (prior) {
+        prior.quantityCscu = quantityCscu ?? prior.quantityCscu;
+        prior.quantityScu = quantityCscu == null ? prior.quantityScu : grade.quantityScu;
+        prior.yieldCscu = producedCscu;
+        prior.yieldScu = grade.yieldScu;
+      } else grades.push(grade);
       existing.qualityBreakdown = grades;
       existing.quality = null;
+      existing.quantityCscu = grades.every(item => item.quantityCscu == null) ? null : grades.reduce((sum, item) => sum + (item.quantityCscu ?? 0), 0);
+      existing.quantityScu = existing.quantityCscu == null ? null : round2(existing.quantityCscu / 10);
       existing.yieldCscu = grades.reduce((sum, item) => sum + (item.yieldCscu ?? 0), 0);
       existing.yieldScu = round2(existing.yieldCscu / 100);
     }
@@ -142,17 +152,16 @@ function makeFallbackOrderId(location: string | null, materials: RefineryMateria
 
 
 function extractRefineryTotalPrice(lines: string[]): number | null {
-  const labelIndex = lines.findIndex(line => /P(?:RE|RR)CIO\s+TOTAL|TOTAL\s+PRICE/i.test(line));
-  if (labelIndex < 0) return null;
-  // OCR often puts the label, amount and UEC unit on separate lines.
-  const tail = lines.slice(labelIndex, labelIndex + 5).join(" ").replace(/\s+/g, " ");
-  const label = /P(?:RE|RR)CIO\s+TOTAL|TOTAL\s+PRICE/i.exec(tail);
+  // OCR can split both the label ("PRRCIO" / "TOTAL") and the amount/unit
+  // into separate rows. Search the complete reading order.
+  const joined = lines.join(" ").replace(/\\s+/g, " ");
+  const label = /P(?:RE|RR)CIO\\s+TOTAL|TOTAL\\s+PRICE/i.exec(joined);
   if (!label) return null;
-  const amountText = tail.slice(label.index + label[0].length)
-    .match(/(?:^|\s)(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{2})|\d+(?:[.,]\d{1,2})?)(?=\s|$)/)?.[1];
+  const amountText = joined.slice(label.index + label[0].length)
+    .match(/(?:^|\\s)(\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{2})|\\d+(?:[.,]\\d{1,2})?)(?=\\s|$)/)?.[1];
   if (!amountText) return null;
   const normalized = amountText.includes(",") && amountText.includes(".")
-    ? amountText.replace(/\./g, "").replace(",", ".")
+    ? amountText.replace(/\\./g, "").replace(",", ".")
     : amountText.replace(",", ".");
   const amount = Number(normalized);
   return Number.isFinite(amount) ? amount : null;

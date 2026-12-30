@@ -14,7 +14,7 @@ function round2(value: number) { return Math.round(value * 100) / 100; }
 function canonicalMaterial(value: string) {
   const name = value.replace(/\[[^\]]*\]/g, " ").replace(/\bC?(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\]?/gi, " ").replace(/[\[\]{}]/g, " ").replace(/\s+/g, " ").trim();
   const normalized = normalizeMaterial(name);
-  const known: Array<[RegExp, string]> = [[/^(?:u?minio|aluminio|aluminum)$/, "ALUMINIO"], [/^(?:corundum(?: i)?|und(?:um|ijm|im))$/, "CORUNDUM"], [/^oro(?: m)?$|^gold$/, "ORO"], [/^cobre(?: m)?$|^copper$/, "COBRE"], [/^laranite$/, "LARANITE"], [/^taranite$/, "TARANITE"], [/^tungsteno$|^tungsten$/, "TUNGSTENO"], [/^hephaestanite$|^heph(?:aestanite)?$/, "HEPHAESTANITE"], [/^quantanium$|^quant(?:\.)?$/, "QUANTANIUM"], [/^bexalite$/, "BEXALITE"], [/^agricium$/, "AGRICIUM"], [/^borase$/, "BORASE"], [/^gallite$/, "GALLITE"], [/^hadanite$/, "HADANITE"], [/^beryl$/, "BERYL"]];
+  const known: Array<[RegExp, string]> = [[/^(?:u?minio|aluminio|aluminum)$/, "ALUMINIO"], [/^(?:corundum(?: i)?|und(?:um|ijm|im))$/, "CORUNDUM"], [/^oro(?: m)?$/, "ORO"], [/^cobre(?: m)?$/, "COBRE"], [/^laranite$/, "LARANITE"], [/^taranite$/, "TARANITE"], [/^tungsteno$|^tungsten$/, "TUNGSTENO"], [/^hephaestanite$|^heph(?:aestanite)?$/, "HEPHAESTANITE"], [/^quantanium$|^quant(?:\.)?$/, "QUANTANIUM"], [/^bexalite$/, "BEXALITE"], [/^agricium$/, "AGRICIUM"], [/^borase$/, "BORASE"], [/^gallite$/, "GALLITE"], [/^hadanite$/, "HADANITE"], [/^beryl$/, "BERYL"]];
   return known.find(([pattern]) => pattern.test(normalized))?.[1] ?? name.toLocaleUpperCase();
 }
 function parseSelectedMaterials(lines: string[]): RefineryMaterialLine[] {

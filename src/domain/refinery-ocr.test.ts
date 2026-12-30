@@ -104,7 +104,7 @@ describe("refinery OCR parser", () => {
   it("stores the selected ship on the created refinery queue", () => {
     const observation = parseRefineryOcrText([
       "HUR-L2 ESTACIÓN FAITHFUL DREAM", "ORDEN DE 1", "SELECCIÓN DE MATERIALES",
-      "MISC Prospector", "Intercambio de Ferron", "MATERIALES SELECCIONADOS",
+      "MISC Prospector", "Intercambio de Ferron", "MATERIALES PRODUCIDOS",
       "LARANITE [FBR] 510 50 22", "PRECIO TOTAL 162.00 UEC",
       "PROCESANDO", "TIEMPO RESTANTE 17m 20s"
     ].join("\n"));

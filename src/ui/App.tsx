@@ -247,8 +247,8 @@ export function App() {
             if (Array.isArray(stored)) snapshots = stored.filter((item): item is NonNullable<typeof item> => Boolean(item && typeof item === "object"));
           } catch { snapshots = []; }
 
-          const normalizeName = (value: string) => value.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").toLocaleUpperCase();
-          const normalizeLocation = (value: string) => value.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").toLocaleUpperCase();
+          const normalizeName = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").toLocaleUpperCase();
+          const normalizeLocation = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").toLocaleUpperCase();
           const compatible = (candidate: NonNullable<ReturnType<typeof parseRefinerySetupSnapshot>>) => {
             if (!candidate.location || !candidate.selectedShip || !candidate.method || candidate.totalCostUec == null || !candidate.materials.length) return false;
             if (observation.location && normalizeLocation(candidate.location) !== normalizeLocation(observation.location)) return false;

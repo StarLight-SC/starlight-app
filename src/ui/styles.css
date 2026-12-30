@@ -418,3 +418,8 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 /* Refinery activity: keep the four data columns aligned with the four cells rendered per row. */
 .refinery-material-row{grid-template-columns:minmax(160px,1.8fr) minmax(75px,.8fr) minmax(95px,.9fr) minmax(95px,.9fr)}
 @media(max-width:700px){.refinery-material-row{grid-template-columns:minmax(125px,1.5fr) minmax(55px,.7fr) minmax(75px,.8fr) minmax(75px,.8fr)}}
+
+
+/* Five explicit columns for raw production and its rounded SCU equivalent. */
+.refinery-material-row{grid-template-columns:minmax(150px,1.6fr) minmax(65px,.65fr) minmax(85px,.85fr) minmax(105px,1fr) minmax(95px,.9fr)}
+@media(max-width:700px){.refinery-material-row{grid-template-columns:minmax(115px,1.35fr) minmax(50px,.6fr) minmax(70px,.8fr) minmax(85px,.95fr) minmax(80px,.9fr)}}

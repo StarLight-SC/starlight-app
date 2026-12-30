@@ -152,7 +152,7 @@ export function applyRefinerySnapshot(
         activeWorkOrders: { ...current.activeWorkOrders },
       }
     : {
-        id: makeId("REF"),
+        id: valid[0]?.row.operationId ?? makeId("REF"),
         code: "REF-" + observedAt.replace(/[-:TZ.]/g, "").slice(0, 14) + "-" + globalThis.crypto.randomUUID().slice(0, 6).toUpperCase(),
         createdAt: observedAt,
         updatedAt: observedAt,

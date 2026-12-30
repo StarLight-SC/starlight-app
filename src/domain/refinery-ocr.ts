@@ -220,7 +220,8 @@ function parseFragmentedSetupMaterials(text: string): RefineryMaterialLine[] {
     { re: /TUNGSTENO|TUNGSTEN/gi, name: "TUNGSTENO" },
     { re: /LARANITE/gi, name: "LARANITE" },
     { re: /TARANITE/gi, name: "TARANITE" },
-    { re: /QUANTANIUM/gi, name: "QUANTANIUM" },
+    { re: /HEPHAESTANITE|HEPH(?:\.)?/gi, name: "HEPHAESTANITE" },
+    { re: /QUANTANIUM|QUANT(?:\.)?/gi, name: "QUANTANIUM" },
     { re: /COBRE|COPPER/gi, name: "COBRE" },
     { re: /ORO|GOLD/gi, name: "ORO" },
     { re: /MATERIAL\s+INERTE|INERT\s+MATERIAL/gi, name: "MATERIAL INERTE" }

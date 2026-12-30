@@ -7,8 +7,6 @@
   ],
   "permissions": [
     "core:default",
-    "dialog:allow-open",
-    "global-shortcut:allow-register",
-    "global-shortcut:allow-unregister"
+    "dialog:allow-open"
   ]
 }

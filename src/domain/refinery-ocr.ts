@@ -14,12 +14,12 @@ function round2(value: number) { return Math.round(value * 100) / 100; }
 function canonicalMaterial(value: string) {
   const name = value.replace(/\[[^\]]*\]/g, " ").replace(/\bC?(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\]?/gi, " ").replace(/[\[\]{}]/g, " ").replace(/\s+/g, " ").trim();
   const normalized = normalizeMaterial(name);
-  const known: Array<[RegExp, string]> = [[/^(?:u?minio|aluminio|aluminum)$/, "ALUMINIO"], [/^(?:corundum(?: i)?|und(?:um|ijm|im))$/, "CORUNDUM"], [/^oro(?: m)?$/, "ORO"], [/^cobre(?: m)?$/, "COBRE"], [/^laranite$/, "LARANITE"], [/^taranite$/, "TARANITE"], [/^tungsteno$/, "TUNGSTENO"]];
+  const known: Array<[RegExp, string]> = [[/^(?:u?minio|aluminio|aluminum)$/, "ALUMINIO"], [/^(?:corundum(?: i)?|und(?:um|ijm|im))$/, "CORUNDUM"], [/^oro(?: m)?$|^gold$/, "ORO"], [/^cobre(?: m)?$|^copper$/, "COBRE"], [/^laranite$/, "LARANITE"], [/^taranite$/, "TARANITE"], [/^tungsteno$|^tungsten$/, "TUNGSTENO"], [/^hephaestanite$|^heph(?:aestanite)?$/, "HEPHAESTANITE"], [/^quantanium$|^quant(?:\.)?$/, "QUANTANIUM"], [/^bexalite$/, "BEXALITE"], [/^agricium$/, "AGRICIUM"], [/^borase$/, "BORASE"], [/^gallite$/, "GALLITE"], [/^hadanite$/, "HADANITE"], [/^beryl$/, "BERYL"]];
   return known.find(([pattern]) => pattern.test(normalized))?.[1] ?? name.toLocaleUpperCase();
 }
 function parseSelectedMaterials(lines: string[]): RefineryMaterialLine[] {
   const grouped = new Map<string, RefineryMaterialLine>();
-  const start = lines.findIndex(line => /MATERIALES?\s+SELECCIONADOS|SELECTED\s+MATERIALS/i.test(line));
+  const start = lines.findIndex(line => /MATERIALES?\s+SELECCIONADOS?|SELECTED\s+MATERIALS|MATERIALS?\s+SELECTED/i.test(line));
   const end = lines.findIndex((line,index) => index > start && /PRECIO\s+TOTAL|TOTAL\s+PRICE/i.test(line));
   if (start < 0) return [];
   for (const line of lines.slice(start + 1, end > start ? end : undefined)) {
@@ -47,11 +47,11 @@ function parseSelectedMaterials(lines: string[]): RefineryMaterialLine[] {
 }
 
 function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
-  const header = lines.findIndex(line => /MATERIALES?\s+PRODUCIDOS|PRODUCED\s+MATERIALS/i.test(line));
+  const header = lines.findIndex(line => /MATERIALES?\s+PRODUCIDOS|PRODUCED\s+MATERIALS|MATERIALS?\s+PRODUCED/i.test(line));
   if (header < 0) return [];
 
   const end = lines.findIndex((line, index) => index > header &&
-    /CAPACIDAD\s+DE\s+REFINER[IÍ]A|REFINERY\s+CAPACITY|TIEMPO\s+RESTANTE|TIME\s+REMAINING|SELECCI[ÓO]N\s+DE\s+MATERIALES/i.test(line));
+    /CAPACIDAD\s+DE\s+REFINER[IÍ]A|REFINERY\s+CAPACITY|TIEMPO\s+RESTANTE|TIME\s+REMAINING|SELECCI[ÓO]N\s+DE\s+MATERIALES|MATERIAL\s+SELECTION/i.test(line));
   const grouped = new Map<string, RefineryMaterialLine>();
   // OCR can concatenate text from the left-hand specialization panel with a
   // result row from the central panel. Anchor the row at a recognized
@@ -154,7 +154,7 @@ export interface RefinerySetupSnapshot {
 export function parseRefinerySetupSnapshot(text: string): RefinerySetupSnapshot | null {
   const lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
   if (/^(?:\/\/\s*)?(?:PROCESANDO|PROCESSING)\b/im.test(text)) return null;
-  const materials = parseSelectedMaterials(lines);
+  const materials = parseFragmentedSetupMaterials(text);
   const method = lines.find(line => /Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i.test(line))
     ?.match(/Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i)?.[0] ?? null;
   const selectedShip = extractSelectedShip(lines);
@@ -172,7 +172,7 @@ export function parseRefineryOcrText(text: string): RefineryQueueObservation | n
   const lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
   const processingIndex = lines.findIndex(line => /\b(?:PROCESANDO|PROCESSING)\b/i.test(line));
   if (processingIndex < 0) return null;
-  const timerIndex = lines.findIndex((line, index) => index >= processingIndex && /TIEMPO\s+(?:DE|RESTANTE)|TIME\s+REMAINING/i.test(line));
+  const timerIndex = lines.findIndex((line, index) => index >= processingIndex && /TIEMPO\s+(?:DE|RESTANTE)|TIME\s+REMAINING|REMAINING\s+TIME/i.test(line));
   if (timerIndex < 0) return null;
   const timerText = parseTimer(lines.slice(timerIndex, timerIndex + 3).join(" "));
   if (!timerText) return null;
@@ -211,7 +211,7 @@ function extractTimerAcrossLines(lines: string[]): string | null {
 function parseFragmentedSetupMaterials(text: string): RefineryMaterialLine[] {
   const lines = normalizedOcrLines(text);
   const joined = lines.join(" ").replace(/\s+/g, " ");
-  const start = joined.search(/MATERIALES?\s+SELECCIONADOS?/i);
+  const start = joined.search(/MATERIALES?\s+SELECCIONADOS?|SELECTED\s+MATERIALS|MATERIALS?\s+SELECTED/i);
   if (start < 0) return parseSelectedMaterials(lines);
   const body = joined.slice(start).replace(/^MATERIALES?\s+SELECCIONADOS?\s*/i, "");
   const anchors = [

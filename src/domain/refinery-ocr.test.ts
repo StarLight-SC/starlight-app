@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRefineryOcrText } from "./refinery-ocr";
+import { parseRefineryOcrText, reconcileRefineryOcr } from "./refinery-ocr";
 import { applyRefinerySnapshot } from "./refinery";
 
 describe("refinery OCR parser", () => {
@@ -144,3 +144,29 @@ describe("refinery OCR parser", () => {
     expect(result?.materials[1].qualityBreakdown?.map(row => row.quality)).toEqual([363, 530]);
   });
 });
+  it("reconciles fragmented setup OCR and confirmed material names into one result", () => {
+    const setup = [
+      "[UBICACIÓN]", "// SISTEMA DE REFINERIA C47.02", "HUR-L2", "ESTACIÓN", "FAITHFUL", "DREAM", "CENTRO", "DE", "REFINAMIENTO",
+      "[NAVE / VEHÍCULO]", "SELECCIÓN", "DE", "MATERIALES", "MISC", "Prospector",
+      "[PRECIO TOTAL]", "PRRCIO", "TOTAL", "158.00", "UEC",
+      "[ESTADO / TEMPORIZADOR]", "PROCESANDO", "03", "TIEMPO", "DE", "30m", "54s",
+      "[PROCESAMIENTO / RENDIMIENTO]", "SELECCIÓN", "DE", "PROCESAMIENTO,", "RENDIMIENTO", "Y", "COSTOS", "02", "Intercambio", "de", "Ferron",
+      "[TABLA DE MATERIALES]", "RENDIMIENTO", "ALTO", "COSTE", "MODERADO", "MUY", "LENTO",
+      "MATERIALES", "SELECCIONADOSALIDAD", "CANTIDA", "PRODUC", "REFINA",
+      "UNDUM", "CFBR]", "504", "292", "132", "UNDUM", "(C.)", "[FBRI", "665", "42", "19",
+      "UNDIJM", "[FBR]", "886", "847", "384", "MATERIAL", "INERTE", "o", "8",
+      "LIMINIO", "CFBR]", "511", "47", "21"
+    ].join("\\n");
+    const confirmed = ["[NOMBRES COMPLETOS DE MATERIALES]", "CORUNDUM", "CFBRI", "CORUNDUM", "[FBRI", "CORUNDUM", "CFBRI", "ALUMINIO", "CFBRI"].join("\\n");
+    const result = reconcileRefineryOcr(setup, confirmed);
+    expect(result).not.toBeNull();
+    expect(result?.observation.processing).toBe(true);
+    expect(result?.observation.timerText).toBe("30m 54s");
+    expect(result?.observation.location).toContain("HUR-L2");
+    expect(result?.observation.selectedShip).toMatch(/PROSPECTOR/i);
+    expect(result?.observation.method).toMatch(/Ferron/i);
+    expect(result?.observation.materials.map(item=>item.material)).toEqual(["CORUNDUM","ALUMINIO"]);
+    expect(result?.confirmedMaterials.map(item=>item.material)).toEqual(["CORUNDUM","ALUMINIO"]);
+    expect(result?.observation.totalCostUec).toBe(158);
+  });
+

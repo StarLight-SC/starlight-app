@@ -206,8 +206,8 @@ export function App() {
           let usedSetup = false;
           if (stagedSetup) {
             const sameLocation = !stagedSetup.location || !observation.location
-              || stagedSetup.location.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase()
-                === observation.location.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase();
+              || stagedSetup.location.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase()
+                === observation.location.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
             if (sameLocation) {
               observation.method = stagedSetup.method ?? observation.method;
               observation.selectedShip = stagedSetup.selectedShip ?? observation.selectedShip;
@@ -215,7 +215,7 @@ export function App() {
               observation.materials = observation.materials.map(live => {
                 const configured = stagedSetup!.materials.find(item => {
                   const left=item.qualityBreakdown??[{quality:item.quality}];const right=live.qualityBreakdown??[{quality:live.quality}];
-                  const normalizeName=(value:string)=>value.normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-zA-Z0-9]/g,"").toLocaleUpperCase();return normalizeName(item.material)===normalizeName(live.material)&&right.some(grade=>grade.quality!=null&&left.some(source=>source.quality===grade.quality));
+                  const normalizeName=(value:string)=>value.normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]/g,"").toLocaleUpperCase();return normalizeName(item.material)===normalizeName(live.material)&&right.some(grade=>grade.quality!=null&&left.some(source=>source.quality===grade.quality));
                 });
                 if (!configured) return live;
 
@@ -534,9 +534,9 @@ export function App() {
       return;
     }
     setOcrFileName(
-      (ocrEditorImagePath.split(/[\\\\/]/).pop() ?? "Pantalla 1") +
+      (ocrEditorImagePath.split(/[\\/]/).pop() ?? "Pantalla 1") +
       " + " +
-      (ocrConfirmedImagePath.split(/[\\\\/]/).pop() ?? "Pantalla 2")
+      (ocrConfirmedImagePath.split(/[\\/]/).pop() ?? "Pantalla 2")
     );
     setOcrFileStatus("Procesando las dos capturas guardadas por separado con sus regiones correspondientes…");
     try {
@@ -563,9 +563,9 @@ export function App() {
         setup ? "Configuración reconocida: " + setup.materials.length + " materiales." : "Configuración: no se pudo estructurar una orden con los datos reconocidos.",
         confirmed ? "Cola confirmada reconocida: orden " + confirmed.workOrderNumber + ", " + confirmed.materials.length + " materiales, temporizador " + confirmed.timerText + "." : "Cola confirmada: no se pudo estructurar una orden en procesamiento.",
         setup && confirmed
-          ? "Coincidencia de materiales: " + setup.materials.filter(initial => confirmed.materials.some(live => live.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase() === initial.material.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase())).length + " de " + setup.materials.length + "."
+          ? "Coincidencia de materiales: " + setup.materials.filter(initial => confirmed.materials.some(live => live.material.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toUpperCase() === initial.material.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toUpperCase())).length + " de " + setup.materials.length + "."
           : "No se realiza el contraste estructurado porque falta una de las dos lecturas."
-      ].join("\\n");
+      ].join("\n");
       setOcrFilePreview(report);
       setOcrFileStatus("Prueba de ambas capturas completada. No se ha iniciado Star Citizen ni se ha creado ninguna actividad.");
     } catch (reason) {
@@ -763,7 +763,7 @@ export function App() {
           <h4>PRUEBA OCR CON LAS DOS CAPTURAS GUARDADAS</h4>
           <p>Usa las capturas cargadas arriba: pantalla 1 de configuración y pantalla 2 de cola confirmada. Cada imagen se procesa por separado con sus propias regiones, aunque Star Citizen esté cerrado. Después se muestra el resultado y el contraste de materiales. No crea órdenes ni modifica la actividad.</p>
           <div className="ocr-actions"><button className="secondary-action" disabled={!ocrEditorImagePath || !ocrConfirmedImagePath} onClick={testOcrImageFile}>PROBAR LAS DOS CAPTURAS</button></div>
-          <p className="telemetry-status">Pantalla 1: {ocrEditorImagePath ? ocrEditorImagePath.split(/[\\\\/]/).pop() : "sin cargar"} · Pantalla 2: {ocrConfirmedImagePath ? ocrConfirmedImagePath.split(/[\\\\/]/).pop() : "sin cargar"}</p>
+          <p className="telemetry-status">Pantalla 1: {ocrEditorImagePath ? ocrEditorImagePath.split(/[\\/]/).pop() : "sin cargar"} · Pantalla 2: {ocrConfirmedImagePath ? ocrConfirmedImagePath.split(/[\\/]/).pop() : "sin cargar"}</p>
           <p className="telemetry-status" role="status">{ocrFileName ? ocrFileName + " · " : ""}{ocrFileStatus}</p>
           {ocrFilePreview && <pre className="refinery-ocr-preview">{ocrFilePreview}</pre>}
         </div>

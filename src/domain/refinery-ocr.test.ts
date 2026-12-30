@@ -166,6 +166,10 @@ describe("refinery OCR parser", () => {
     expect(result?.observation.selectedShip).toMatch(/PROSPECTOR/i);
     expect(result?.observation.method).toMatch(/Ferron/i);
     expect(result?.observation.materials.map(item=>item.material)).toEqual(["CORUNDUM","ALUMINIO"]);
+    expect(result?.observation.materials[0].qualityBreakdown?.map(row => row.quality)).toEqual([504,665,886]);
+    expect(result?.observation.materials[0]).toMatchObject({ quantityCscu:1181, yieldCscu:535, quantityScu:118.1, yieldScu:5.35 });
+    expect(result?.observation.materials[1]).toMatchObject({ quantityCscu:47, yieldCscu:21 });
+    expect(result?.observation.location).toBe("HUR-L2 ESTACIÓN FAITHFUL DREAM");
     expect(result?.confirmedMaterials.map(item=>item.material)).toEqual(["CORUNDUM","ALUMINIO"]);
     expect(result?.observation.totalCostUec).toBe(158);
   });

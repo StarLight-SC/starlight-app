@@ -488,20 +488,33 @@ fn refinery_context_normalize(value: &str) -> String {
 
 fn refinery_context_detected(text: &str) -> bool {
     let normalized = refinery_context_normalize(text);
-    let title_anchors = [
-        "sistemaderefineria", "refinerysystem", "centroderefinamiento",
-        "refinerycapacity", "capacidadderefineria",
-        "faseconfiguracion", "fasecolaconfirmada",
-    ];
-    if title_anchors.iter().any(|anchor| normalized.contains(anchor)) {
-        return true;
-    }
-    let has_refinery = normalized.contains("refineria") || normalized.contains("refinery") || normalized.contains("refinamiento");
-    let has_processing = normalized.contains("procesando") || normalized.contains("processing") || normalized.contains("selecciondeprocesamiento") || normalized.contains("processingselection");
-    let has_materials = normalized.contains("materiales") || normalized.contains("materials") || normalized.contains("materiasprimas");
-    let has_timer = normalized.contains("tiemporestante") || normalized.contains("timeremaining");
-    (has_refinery && (has_processing || has_materials))
-        || (has_processing && has_materials && has_timer)
+
+    // The setup panel is identified by its distinctive refinery-system heading
+    // together with the refinement-centre label. Generic words such as
+    // "materials", "processing" or "refinery capacity" are not sufficient:
+    // they can appear in unrelated game UI and chat.
+    let has_refinery_system = normalized.contains("sistemaderefineria")
+        || normalized.contains("refinerysystem");
+    let has_refinement_centre = normalized.contains("centroderefinamiento")
+        || normalized.contains("refinementcentre")
+        || normalized.contains("refinementcenter");
+    let has_setup_structure = normalized.contains("configuracion")
+        && normalized.contains("materiasprimas")
+        && normalized.contains("selecciondeprocesamiento");
+
+    // The confirmed queue has a different, much more specific structure.
+    let has_queue_heading = normalized.contains("materialesproducidos")
+        || normalized.contains("producedmaterials")
+        || normalized.contains("materialsproduced");
+    let has_remaining_timer = normalized.contains("tiemporestante")
+        || normalized.contains("timeremaining")
+        || normalized.contains("remainingtime");
+    let has_processing_state = normalized.contains("procesando")
+        || normalized.contains("processing");
+
+    (has_refinery_system && has_refinement_centre)
+        || (has_setup_structure && (has_refinery_system || has_refinement_centre))
+        || (has_queue_heading && has_remaining_timer && has_processing_state)
 }
 
 #[cfg(target_os = "windows")]
@@ -1651,10 +1664,13 @@ mod tests {
     }
 
     #[test]
-    fn refinery_context_detector_accepts_setup_and_active_panels() {
-        assert!(refinery_context_detected("SISTEMA DE REFINERÍA C47.02\nHUR-L2 ESTACIÓN FAITHFUL DREAM"));
-        assert!(refinery_context_detected("REFINERY SYSTEM · PROCESSING · TIME REMAINING 02:31"));
-        assert!(refinery_context_detected("PROCESSING · SELECTED MATERIALS · TIME REMAINING 02:31"));
+    fn refinery_context_detector_accepts_only_distinctive_refinery_panels() {
+        assert!(refinery_context_detected("SISTEMA DE REFINERÍA C47.02\nCENTRO DE REFINAMIENTO · HUR-L2 ESTACIÓN FAITHFUL DREAM"));
+        assert!(refinery_context_detected("CONFIGURACIÓN · MATERIAS PRIMAS · SELECCIÓN DE PROCESAMIENTO · SISTEMA DE REFINERÍA"));
+        assert!(refinery_context_detected("PROCESANDO · MATERIALES PRODUCIDOS · TIEMPO RESTANTE 23m 29s"));
+        assert!(!refinery_context_detected("REFINERY SYSTEM · PROCESSING · TIME REMAINING 02:31"));
+        assert!(!refinery_context_detected("PROCESSING · SELECTED MATERIALS · TIME REMAINING 02:31"));
+        assert!(!refinery_context_detected("Local chat · materials · refinery capacity"));
     }
 
     #[test]

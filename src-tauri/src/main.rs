@@ -294,7 +294,11 @@ fn recognize_refinery_image_rows(
     let mut lines = Vec::with_capacity(rows.len());
     // Split a visual Y-row into independent horizontal panel segments. A large
     // horizontal gap is a panel boundary, not a continuation of the same text.
-    let panel_gap = (image.width() as f32 * 0.006).max(image.height() as f32 * 0.006);
+    // Refinery tables place material names, quality and production values in
+    // separate columns. Keep those cells in the same visual OCR row even when
+    // the horizontal gap is wider than ordinary word spacing. Large gaps still
+    // split genuinely separate UI panels.
+    let panel_gap = (image.width() as f32 * 0.025).max(image.height() as f32 * 0.025);
     for (top, bottom, _, mut row_words) in rows {
         row_words.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         let mut segment: Vec<(f32, f32, String)> = Vec::new();

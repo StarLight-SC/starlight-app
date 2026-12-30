@@ -156,8 +156,8 @@ describe("refinery OCR parser", () => {
       "UNDUM", "CFBR]", "504", "292", "132", "UNDUM", "(C.)", "[FBRI", "665", "42", "19",
       "UNDIJM", "[FBR]", "886", "847", "384", "MATERIAL", "INERTE", "o", "8",
       "LIMINIO", "CFBR]", "511", "47", "21"
-    ].join("\\n");
-    const confirmed = ["[NOMBRES COMPLETOS DE MATERIALES]", "CORUNDUM", "CFBRI", "CORUNDUM", "[FBRI", "CORUNDUM", "CFBRI", "ALUMINIO", "CFBRI"].join("\\n");
+    ].join("\n");
+    const confirmed = ["[NOMBRES COMPLETOS DE MATERIALES]", "CORUNDUM", "CFBRI", "CORUNDUM", "[FBRI", "CORUNDUM", "CFBRI", "ALUMINIO", "CFBRI"].join("\n");
     const result = reconcileRefineryOcr(setup, confirmed);
     expect(result).not.toBeNull();
     expect(result?.observation.processing).toBe(true);

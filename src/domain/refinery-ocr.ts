@@ -161,7 +161,7 @@ function extractRefineryTotalPrice(lines: string[]): number | null {
     .match(/(?:^|\s)(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{2})|\d+(?:[.,]\d{1,2})?)(?=\s|$)/)?.[1];
   if (!amountText) return null;
   const normalized = amountText.includes(",") && amountText.includes(".")
-    ? amountText.replace(/\\./g, "").replace(",", ".")
+    ? amountText.replace(/\./g, "").replace(",", ".")
     : amountText.replace(",", ".");
   const amount = Number(normalized);
   return Number.isFinite(amount) ? amount : null;

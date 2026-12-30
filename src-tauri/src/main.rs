@@ -497,7 +497,6 @@ fn refinery_context_detected(text: &str) -> bool {
     // synthetic [FASE:...] labels added by the detailed OCR pipeline: those
     // labels describe the selected parser phase and are not screen evidence.
     let has_refinery_heading = normalized.contains("sistemaderefineria")
-        || normalized.contains("refinerysystem")
         || normalized.contains("centroderefinamiento")
         || normalized.contains("refinementcentre")
         || normalized.contains("refinementcenter");

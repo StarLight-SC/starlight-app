@@ -80,7 +80,7 @@ function parseProcessingMaterials(lines: string[]): RefineryMaterialLine[] {
     // bonus is before the anchored commodity, it belongs to another panel's
     // text merged into this OCR row and is deliberately ignored.
     if (/[+-]\s*\d+(?:[.,]\d+)?\s*(?:%|\b)|[+-]\s*\d+\s*\/\s*\d+/i.test(materialAndColumns)) continue;
-    const numeric = [...materialAndColumns.matchAll(/\\b(\\d{1,4}|[oO][0-9]{2}|sao)\\b/g)];
+    const numeric = [...materialAndColumns.matchAll(/\b(\d{1,4}|[oO][0-9]{2}|sao)\b/g)];
     if (numeric.length < 2) continue;
     const material = canonicalMaterial(materialAndColumns.slice(0, numeric[0].index));
     if (!material || /INERTE|INERT/i.test(material)) continue;
@@ -154,8 +154,8 @@ function makeFallbackOrderId(location: string | null, materials: RefineryMateria
 function extractRefineryTotalPrice(lines: string[]): number | null {
   // OCR can split both the label ("PRRCIO" / "TOTAL") and the amount/unit
   // into separate rows. Search the complete reading order.
-  const joined = lines.join(" ").replace(/\\s+/g, " ");
-  const label = /P(?:RE|RR)CIO\\s+TOTAL|TOTAL\\s+PRICE/i.exec(joined);
+  const joined = lines.join(" ").replace(/\s+/g, " ");
+  const label = /P(?:RE|RR)CIO\s+TOTAL|TOTAL\s+PRICE/i.exec(joined);
   if (!label) return null;
   const amountText = joined.slice(label.index + label[0].length)
     .match(/(?:^|\\s)(\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{2})|\\d+(?:[.,]\\d{1,2})?)(?=\\s|$)/)?.[1];

@@ -243,7 +243,13 @@ export function App() {
           const observation = parseRefineryOcrText(payload);
           if (!observation) {
             const normalizedText = payload.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleUpperCase();
-            if (normalizedText.includes("MATERIALES PRODUCIDOS") || (normalizedText.includes("TIEMPO RESTANTE") && normalizedText.includes("PROCESANDO"))) {
+            const isProcessingScreen = normalizedText.includes("PROCESANDO") ||
+              normalizedText.includes("PROCESSING") ||
+              normalizedText.includes("TIEMPO RESTANTE") ||
+              normalizedText.includes("TIME REMAINING") ||
+              normalizedText.includes("MATERIALES PRODUCIDOS") ||
+              normalizedText.includes("PRODUCED MATERIALS");
+            if (isProcessingScreen) {
               setRefineryQueueState({ status: "error", message: "No se pudieron leer o validar los datos de la cola." });
             } else if (normalizedText.includes("SELECCION DE MATERIALES") || normalizedText.includes("SISTEMA DE REFINERIA") || normalizedText.includes("REFINERY SYSTEM")) {
               setRefineryQuoteState({ status: "error", message: "No se pudo leer o guardar la cotización: datos incompletos o no reconocidos." });

@@ -489,38 +489,30 @@ fn refinery_context_normalize(value: &str) -> String {
 fn refinery_context_detected(text: &str) -> bool {
     let normalized = refinery_context_normalize(text);
 
-    // Keep the full-screen probe permissive: one distinctive refinery heading
-    // is enough to activate detailed OCR. The low-resolution probe can miss
-    // other headings or split them across OCR rows.
-    let title_anchors = [
-        "sistemaderefineria",
-        "refinerysystem",
-        "centroderefinamiento",
-        "refinerycapacity",
-        "capacidadderefineria",
-        "faseconfiguracion",
-        "fasecolaconfirmada",
-    ];
-    if title_anchors.iter().any(|anchor| normalized.contains(anchor)) {
+    // Only real UI headings can activate refinery capture. Do not use the
+    // synthetic [FASE:...] labels added by the detailed OCR pipeline: those
+    // labels describe the selected parser phase and are not screen evidence.
+    let has_refinery_heading = normalized.contains("sistemaderefineria")
+        || normalized.contains("refinerysystem")
+        || normalized.contains("centroderefinamiento")
+        || normalized.contains("refinementcentre")
+        || normalized.contains("refinementcenter");
+    if has_refinery_heading {
         return true;
     }
 
-    // Also recognize the active processing layout when its heading is absent.
-    let has_refinery = normalized.contains("refineria")
-        || normalized.contains("refinery")
-        || normalized.contains("refinamiento");
-    let has_processing = normalized.contains("procesando")
-        || normalized.contains("processing")
-        || normalized.contains("selecciondeprocesamiento")
-        || normalized.contains("processingselection");
-    let has_materials = normalized.contains("materiales")
-        || normalized.contains("materials")
-        || normalized.contains("materiasprimas");
-    let has_timer = normalized.contains("tiemporestante")
-        || normalized.contains("timeremaining");
+    // The confirmed queue layout is independently identifiable by its
+    // produced-materials heading, remaining-time label and processing state.
+    let has_queue_heading = normalized.contains("materialesproducidos")
+        || normalized.contains("producedmaterials")
+        || normalized.contains("materialsproduced");
+    let has_remaining_timer = normalized.contains("tiemporestante")
+        || normalized.contains("timeremaining")
+        || normalized.contains("remainingtime");
+    let has_processing_state = normalized.contains("procesando")
+        || normalized.contains("processing");
 
-    (has_refinery && (has_processing || has_materials))
-        || (has_processing && has_materials && has_timer)
+    has_queue_heading && has_remaining_timer && has_processing_state
 }
 
 #[cfg(target_os = "windows")]
@@ -1670,13 +1662,16 @@ mod tests {
     }
 
     #[test]
-    fn refinery_context_detector_accepts_full_screen_refinery_anchors_and_active_panels() {
+    fn refinery_context_detector_accepts_real_refinery_headings_and_queue_only() {
         assert!(refinery_context_detected("SISTEMA DE REFINERÍA C47.02"));
         assert!(refinery_context_detected("CENTRO DE REFINAMIENTO · MÓDULO-FD67"));
-        assert!(refinery_context_detected("REFINERY CAPACITY 100%"));
-        assert!(refinery_context_detected("FASE CONFIGURACION"));
-        assert!(refinery_context_detected("REFINERY SYSTEM · PROCESSING · TIME REMAINING 02:31"));
-        assert!(refinery_context_detected("PROCESSING · SELECTED MATERIALS · TIME REMAINING 02:31"));
+        assert!(refinery_context_detected("REFINEMENT CENTRE · MODULE-FD67"));
+        assert!(refinery_context_detected("PROCESANDO · MATERIALES PRODUCIDOS · TIEMPO RESTANTE 23m 29s"));
+        assert!(!refinery_context_detected("[FASE:CONFIGURACION] 180 210 240"));
+        assert!(!refinery_context_detected("[FASE:COLA_CONFIRMADA] PROCESSING"));
+        assert!(!refinery_context_detected("REFINERY CAPACITY 100%"));
+        assert!(!refinery_context_detected("REFINERY SYSTEM · PROCESSING · TIME REMAINING 02:31"));
+        assert!(!refinery_context_detected("PROCESSING · SELECTED MATERIALS · TIME REMAINING 02:31"));
     }
 
     #[test]

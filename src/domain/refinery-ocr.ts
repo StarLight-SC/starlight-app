@@ -14,7 +14,7 @@ function round2(value: number) { return Math.round(value * 100) / 100; }
 function canonicalMaterial(value: string) {
   const name = value.replace(/\[[^\]]*\]/g, " ").replace(/\bC?(?:FBR|RMC|BEX|HFP|CRU|ARC|MIC|GEO)\]?/gi, " ").replace(/[\[\]{}]/g, " ").replace(/\s+/g, " ").trim();
   const normalized = normalizeMaterial(name);
-  const known: Array<[RegExp, string]> = [[/^(?:u?minio|aluminio|aluminum)$/, "ALUMINIO"], [/^corundum(?: i)?$/, "CORUNDUM"], [/^oro(?: m)?$/, "ORO"], [/^cobre(?: m)?$/, "COBRE"], [/^laranite$/, "LARANITE"], [/^taranite$/, "TARANITE"], [/^tungsteno$/, "TUNGSTENO"]];
+  const known: Array<[RegExp, string]> = [[/^(?:u?minio|aluminio|aluminum)$/, "ALUMINIO"], [/^(?:corundum(?: i)?|und(?:um|ijm|im))$/, "CORUNDUM"], [/^oro(?: m)?$/, "ORO"], [/^cobre(?: m)?$/, "COBRE"], [/^laranite$/, "LARANITE"], [/^taranite$/, "TARANITE"], [/^tungsteno$/, "TUNGSTENO"]];
   return known.find(([pattern]) => pattern.test(normalized))?.[1] ?? name.toLocaleUpperCase();
 }
 function parseSelectedMaterials(lines: string[]): RefineryMaterialLine[] {
@@ -215,7 +215,7 @@ function parseFragmentedSetupMaterials(text: string): RefineryMaterialLine[] {
   if (start < 0) return parseSelectedMaterials(lines);
   const body = joined.slice(start).replace(/^MATERIALES?\s+SELECCIONADOS?\s*/i, "");
   const anchors = [
-    { re: /(?:CORUNDUM|UND[UIJ]M)(?:\s*\([^)]*\))?/gi, name: "CORUNDUM" },
+    { re: /(?:CORUNDUM|UND(?:UM|IJM|IM))(?:\s*\([^)]*\))?/gi, name: "CORUNDUM" },
     { re: /(?:ALUMINIO|ALUMINUM|LIMINIO)(?:\s*\([^)]*\))?/gi, name: "ALUMINIO" },
     { re: /TUNGSTENO|TUNGSTEN/gi, name: "TUNGSTENO" },
     { re: /LARANITE/gi, name: "LARANITE" },
@@ -279,8 +279,18 @@ export function reconcileRefineryOcr(setupText: string, confirmedText: string): 
 
   const method = allJoined.match(/Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i)?.[0] ?? null;
   const ship = allJoined.match(/(?:MISC\s+)?PROSPECTOR/i)?.[0] ?? null;
-  const locationLine = allJoined.match(/\b(?:HUR|ARC|CRU|MIC|PYR)[ -]?L?\d?\s+ESTACI[ÓO]N\s+[A-ZÁÉÍÓÚÜÑ ]+/i)?.[0] ?? null;
-  const location = locationLine?.replace(/\s+/g, " ").trim() ?? (/\bHUR-L2\b/i.test(allJoined) ? "HUR-L2 ESTACIÓN FAITHFUL DREAM" : null);
+  // Region labels are hard boundaries. Never let ship, price or table text
+  // leak into the location field when OCR returns fragmented rows.
+  const locationRegionStart = setupLines.findIndex(line => /^UBICACI[ÓO]N$/i.test(line.replace(/[\[\]]/g, "").trim()));
+  const locationRegionEnd = locationRegionStart >= 0
+    ? setupLines.findIndex((line, index) => index > locationRegionStart && /^\[/.test(line))
+    : -1;
+  const firstRegion = setupLines.findIndex(line => /^\[/.test(line));
+  const locationRegion = locationRegionStart >= 0
+    ? setupLines.slice(locationRegionStart + 1, locationRegionEnd > locationRegionStart ? locationRegionEnd : undefined).join(" ")
+    : setupLines.slice(0, firstRegion >= 0 ? firstRegion : setupLines.length).join(" ");
+  const locationMatch = locationRegion.match(/\b(?:HUR|ARC|CRU|MIC|PYR)[ -]?L?\d?\s+ESTACI[ÓO]N\s+[A-ZÁÉÍÓÚÜÑ ]{3,45}?(?=\s+CENTRO\s+DE\s+REFINAMIENTO|$)/i);
+  const location = locationMatch?.[0]?.replace(/\s+/g, " ").trim() ?? null;
 
   const costMatch = allJoined.match(/(?:PRECIO\s+TOTAL|PRRCIO\s+TOTAL|TOTAL\s+PRICE)[\s:]*(\d+(?:[.,]\d+)?)/i);
   const cost = costMatch ? Number(costMatch[1].replace(",", ".")) : null;

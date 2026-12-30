@@ -141,6 +141,23 @@ function makeFallbackOrderId(location: string | null, materials: RefineryMateria
 }
 
 
+function extractRefineryTotalPrice(lines: string[]): number | null {
+  const labelIndex = lines.findIndex(line => /P(?:RE|RR)CIO\s+TOTAL|TOTAL\s+PRICE/i.test(line));
+  if (labelIndex < 0) return null;
+  // OCR often puts the label, amount and UEC unit on separate lines.
+  const tail = lines.slice(labelIndex, labelIndex + 5).join(" ").replace(/\s+/g, " ");
+  const label = /P(?:RE|RR)CIO\s+TOTAL|TOTAL\s+PRICE/i.exec(tail);
+  if (!label) return null;
+  const amountText = tail.slice(label.index + label[0].length)
+    .match(/(?:^|\s)(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{2})|\d+(?:[.,]\d{1,2})?)(?=\s|$)/)?.[1];
+  if (!amountText) return null;
+  const normalized = amountText.includes(",") && amountText.includes(".")
+    ? amountText.replace(/\./g, "").replace(",", ".")
+    : amountText.replace(",", ".");
+  const amount = Number(normalized);
+  return Number.isFinite(amount) ? amount : null;
+}
+
 export interface RefinerySetupSnapshot {
   method: string | null;
   selectedShip: string | null;
@@ -160,9 +177,7 @@ export function parseRefinerySetupSnapshot(text: string): RefinerySetupSnapshot 
     ?.match(/Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i)?.[0] ?? null;
   const selectedShip = extractSelectedShip(lines);
   if (!materials.length || (!method && !selectedShip)) return null;
-  const costLine = lines.find(line => /P(?:RE|RR)CIO\s+TOTAL|TOTAL\s+PRICE/i.test(line));
-  const costMatch = costLine?.match(/(?:P(?:RE|RR)CIO\s+TOTAL|TOTAL\s+PRICE)\s*:?\s*([\d.,]+)/i);
-  const totalCostUec = costMatch ? Number(costMatch[1].replace(/\.(?=\d{3}(?:\D|$))/g, "").replace(",", ".")) : null;
+  const totalCostUec = extractRefineryTotalPrice(lines);
   if (totalCostUec == null || !Number.isFinite(totalCostUec)) return null;
   return { method, selectedShip, location: extractLocation(lines), totalCostUec, materials, capturedAt: new Date().toISOString() };
 }
@@ -185,9 +200,7 @@ export function parseRefineryOcrText(text: string): RefineryQueueObservation | n
   const explicitOrder = extractWorkOrderNumber(lines);
   const workOrderNumber = explicitOrder ?? makeFallbackOrderId(location, selectedMaterials);
   const methodLine = lines.find(line => /Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i.test(line));
-  const costLine = lines.find(line => /P(?:RE|RR)CIO\s+TOTAL|TOTAL\s+PRICE/i.test(line));
-  const costMatch = costLine?.match(/(?:P(?:RE|RR)CIO\s+TOTAL|TOTAL\s+PRICE)\s*:?\s*([\d.,]+)/i);
-  const totalCostUec = costMatch ? Number(costMatch[1].replace(/\.(?=\d{3}(?:\D|$))/g, "").replace(",", ".")) : null;
+  const totalCostUec = extractRefineryTotalPrice(lines);
   return {
     workOrderNumber, processing: true, timerText,
     method: methodLine?.match(/Intercambio\s+de\s+Ferron|Ferron\s+Exchange/i)?.[0] ?? null,
@@ -297,8 +310,7 @@ export function reconcileRefineryOcr(setupText: string, confirmedText: string): 
   const locationMatch = locationRegion.match(/\b(?:HUR|ARC|CRU|MIC|PYR)[ -]?L?\d?\s+ESTACI[ÓO]N\s+[A-ZÁÉÍÓÚÜÑ ]{3,45}?(?=\s+CENTRO\s+DE\s+REFINAMIENTO|$)/i);
   const location = locationMatch?.[0]?.replace(/\s+/g, " ").trim() ?? null;
 
-  const costMatch = allJoined.match(/(?:P(?:RE|RR)CIO\s+TOTAL|TOTAL\s+PRICE)[\s:]*(\d+(?:[.,]\d+)?)/i);
-  const cost = costMatch ? Number(costMatch[1].replace(",", ".")) : null;
+  const cost = extractRefineryTotalPrice(combinedLines);
   const confirmedNames = [...confirmedJoined.matchAll(/CORUNDUM|UNDUM|ALUMINIO|ALUMINUM|LIMINIO|TUNGSTENO|TUNGSTEN|LARANITE|TARANITE|QUANTANIUM|COBRE|COPPER|ORO|GOLD/gi)]
     .map(match => canonicalMaterial(match[0]));
   const uniqueConfirmed = [...new Set(confirmedNames)];

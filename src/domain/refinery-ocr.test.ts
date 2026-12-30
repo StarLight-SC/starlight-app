@@ -69,7 +69,7 @@ describe("refinery OCR parser", () => {
   it("supports any number of material rows and groups repeated qualities", () => {
     const capture = [
       "HUR-L2 ESTACIÓN FAITHFUL DREAM", "ORDEN DE 2", "MISC Prospector",
-      "Intercambio de Ferron", "MATERIALES SELECCIONADOS",
+      "Intercambio de Ferron", "MATERIALES PRODUCIDOS",
       "LARANITE [FBR] 510 50 22",
       "TUNGSTENO [FBR] 363 423 190",
       "TUNGSTENO [FBR] 530 103 46",
@@ -91,7 +91,7 @@ describe("refinery OCR parser", () => {
     const fallbackOrder = parseRefineryOcrText([
       "HUR-L2 ESTACIÓN FAITHFUL DREAM", "SECCIÓN 01", "PROCESANDO",
       "MATERIALES PRODUCIDOS", "LARANITE 510 50 22",
-      "PRECIO TOTAL 162.00 UEC", "TIEMPO DE 17m 20s"
+      "PRECIO TOTAL 162.00 UEC", "TIEMPO RESTANTE 17m 20s"
     ].join("\n"));
     expect(fallbackOrder?.workOrderNumber).toMatch(/^OCR-[A-F0-9]+$/);
   });
@@ -184,9 +184,9 @@ describe("refinery quote and processing phase boundaries", () => {
       "MATERIALES SELECCIONADOS CALIDAD CANTIDAD PRODUC REF",
       "LARANITE [FBR] 510 50 22", "PRECIO TOTAL 1135.00 UEC"
     ];
-    expect(parseRefinerySetupSnapshot([...base, "TIEMPO DE", "--"].join("\\n"))).toBeNull();
-    expect(parseRefinerySetupSnapshot([...base, "TIEMPO DE", "27m 13s"].join("\\n"))).not.toBeNull();
-    expect(parseRefinerySetupSnapshot([...base, "TIEMPO DE", "1h 02m"].join("\\n"))).not.toBeNull();
+    expect(parseRefinerySetupSnapshot([...base, "TIEMPO DE", "--"].join("\n"))).toBeNull();
+    expect(parseRefinerySetupSnapshot([...base, "TIEMPO DE", "27m 13s"].join("\n"))).not.toBeNull();
+    expect(parseRefinerySetupSnapshot([...base, "TIEMPO DE", "1h 02m"].join("\n"))).not.toBeNull();
   });
 
   it("does not mistake the processing screen countdown for a new quote", () => {
@@ -195,7 +195,7 @@ describe("refinery quote and processing phase boundaries", () => {
       "PROCESANDO", "ORDEN DE 1", "MATERIALES PRODUCIDOS CALIDAD PRODUCIR HACER HECHO",
       "CORUNDUM [FBR] 504 132 102 31", "ALUMINIO [FBR] 511 21 17 5",
       "TIEMPO RESTANTE 23m 29s"
-    ].join("\\n");
+    ].join("\n");
     expect(parseRefinerySetupSnapshot(processing)).toBeNull();
     expect(parseRefineryOcrText(processing)).not.toBeNull();
   });

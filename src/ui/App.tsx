@@ -901,9 +901,9 @@ export function App() {
           <span className={refineryOcrConfig.enabled ? "ocr-runtime-status is-active" : "ocr-runtime-status"}>{refineryOcrConfig.enabled ? "DETECCIÓN ACTIVA · OCR detallado solo en la refinería" : "DETECCIÓN DESACTIVADA"}</span>
         </div>
         <div className="ocr-controls-grid">
-          <label className="ocr-control-card">ATAJO DE ACTIVACIÓN
+          <label className="ocr-control-card">ATAJO DE CAPTURA INMEDIATA
             <input type="text" readOnly value={refineryOcrConfig.shortcut.replaceAll("CommandOrControl", "Ctrl")} onKeyDown={captureOcrShortcut} placeholder="Pulsa la combinación deseada" />
-            <small>Haz clic y pulsa una combinación con Ctrl, Alt o Mayús.</small>
+            <small>Haz clic y pulsa una combinación con Ctrl, Alt o Mayús. Al usarla se captura la ventana del juego, se ejecuta el OCR y se inicia la validación; no activa ni desactiva la detección.</small>
           </label>
           <label className="ocr-control-card">FRECUENCIA DE CAPTURA
             <select value={refineryOcrConfig.intervalMs} onChange={event => setRefineryOcrConfig(current => ({ ...current, intervalMs: Number(event.target.value) }))}>

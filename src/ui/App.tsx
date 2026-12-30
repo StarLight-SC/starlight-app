@@ -6,7 +6,7 @@ import { register, unregister } from "@tauri-apps/plugin-global-shortcut";
 import { parseCommerceLine, ACTIVITY_CATEGORIES, type ActivityCategory, type CommerceEvent } from "../domain/commerce";
 import { UpdateNotice } from "./UpdateNotice";
 import { applyRefinerySnapshot, getRefineryRemainingSeconds, type RefineryActivity } from "../domain/refinery";
-import { reconcileRefineryOcr } from "../domain/refinery-ocr";
+import { parseRefineryOcrText, parseRefinerySetupSnapshot, reconcileRefineryOcr } from "../domain/refinery-ocr";
 
 type LogLinePayload = { line: string; line_number: number };
 type VerifiedCommercePayload = { line: string; line_number: number; location: string | null };

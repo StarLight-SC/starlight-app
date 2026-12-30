@@ -170,6 +170,7 @@ export function applyRefinerySnapshot(
       (row.operationId && item.operationId === row.operationId) || item.id === existingId
     );
     if (existing) {
+      activity.activeWorkOrders[workOrderNumber] = existing.id;
       if (row.operationId) existing.operationId = row.operationId;
       existing.timerText=row.timerText!.trim(); existing.remainingSeconds=remainingSeconds; existing.timerUpdatedAt=observedAt;
       existing.durationSeconds=Math.max(existing.durationSeconds??remainingSeconds,remainingSeconds);

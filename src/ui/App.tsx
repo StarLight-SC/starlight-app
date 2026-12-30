@@ -567,6 +567,12 @@ export function App() {
         "Estado: " + (consolidated.observation.processing ? "PROCESANDO" : "NO CONFIRMADO"),
         "Temporizador: " + consolidated.observation.timerText,
         "",
+        "FILAS ORIGINALES DETECTADAS",
+        ...consolidated.observation.materials.flatMap(item => {
+          const rows = item.qualityBreakdown ?? [{ quality: item.quality, quantityCscu: item.quantityCscu, yieldCscu: item.yieldCscu }];
+          return rows.map((row, index) => item.material + " · fila " + (index + 1) + " · calidad " + (row.quality ?? "NO DISPONIBLE") + " · cantidad " + (row.quantityCscu ?? "NO DISPONIBLE") + " CSCU · producción " + (row.yieldCscu ?? "NO DISPONIBLE") + " CSCU");
+        }),
+        "",
         "MATERIALES CONSOLIDADOS",
         ...consolidated.observation.materials.map(item => item.material + " · calidad " + (item.quality == null ? (item.qualityBreakdown?.map(row=>row.quality).join("/") ?? "NO DISPONIBLE") : item.quality) + " · cantidad " + (item.quantityCscu ?? "NO DISPONIBLE") + " CSCU · producción " + (item.yieldCscu ?? "NO DISPONIBLE") + " CSCU"),
         "",

@@ -1022,18 +1022,26 @@ export function App() {
           <input id="pp-ocr-image-upload" type="file" accept="image/png,image/jpeg" disabled={ppOcrBusy} onChange={event => { const file=event.currentTarget.files?.[0]; event.currentTarget.value=""; if(file) void analyzePpOcrUpload(file); }}/>
           <small>PNG/JPG hasta 25 MB. Dibuja rectángulos sobre la captura para indicar qué partes debe leer PP-OCRv6.</small>
           {ppOcrSourceUrl && <div className="pp-ocr-zone-editor">
-            <div className="pp-ocr-zone-toolbar">
-              <input aria-label="Nombre de la zona OCR" value={ppOcrZoneLabel} onChange={event=>setPpOcrZoneLabel(event.target.value)} placeholder="Nombre de zona"/>
-              <button type="button" className="secondary-action" disabled={!ppOcrZoneDraft} onClick={savePpOcrZone}>GUARDAR ZONA</button>
-              <button type="button" className="secondary-action" onClick={()=>{setPpOcrZones([]);localStorage.removeItem("starlight.ppOcrZones");setPpOcrZoneDraft(null);setPpOcrStatus("Zonas eliminadas.");}}>BORRAR ZONAS</button>
+            <div className="pathbar">
+              <select aria-label="Tipo de zona OCR" value={ppOcrZoneLabel} onChange={event=>setPpOcrZoneLabel(event.target.value)}>
+                <option>UBICACIÓN</option><option>MATERIAS PRIMAS</option><option>PROCESAMIENTO / RENDIMIENTO</option><option>TABLA DE MATERIALES</option><option>PRECIO TOTAL</option><option>ESTADO / TEMPORIZADOR</option><option>NOMBRES COMPLETOS DE MATERIALES</option><option>COLA EN PROCESO</option><option>IGNORAR · ESPECIALIZACIONES</option>
+              </select>
+              <button type="button" className="secondary-action" disabled={!ppOcrZoneDraft || ppOcrZoneDraft.width<0.01 || ppOcrZoneDraft.height<0.01} onClick={savePpOcrZone}>AÑADIR ZONA DIBUJADA</button>
+              <button type="button" className="secondary-action" onClick={()=>{setPpOcrZones([]);localStorage.removeItem("starlight.ppOcrZones");setPpOcrZoneDraft(null);setPpOcrZoneStart(null);setPpOcrStatus("Zonas eliminadas.");}}>BORRAR TODAS</button>
               <button type="button" disabled={ppOcrBusy} onClick={()=>void analyzePpOcrZones()}>{ppOcrBusy?"ANALIZANDO…":"ANALIZAR ZONAS"}</button>
             </div>
-            <div className="pp-ocr-zone-canvas" onPointerDown={event=>{const r=event.currentTarget.getBoundingClientRect();const x=Math.max(0,Math.min(1,(event.clientX-r.left)/r.width));const y=Math.max(0,Math.min(1,(event.clientY-r.top)/r.height));setPpOcrZoneStart({x,y});setPpOcrZoneDraft({x,y,width:0,height:0});event.currentTarget.setPointerCapture(event.pointerId);}} onPointerMove={event=>{if(!ppOcrZoneStart)return;const r=event.currentTarget.getBoundingClientRect();const x=Math.max(0,Math.min(1,(event.clientX-r.left)/r.width));const y=Math.max(0,Math.min(1,(event.clientY-r.top)/r.height));setPpOcrZoneDraft({x:Math.min(x,ppOcrZoneStart.x),y:Math.min(y,ppOcrZoneStart.y),width:Math.abs(x-ppOcrZoneStart.x),height:Math.abs(y-ppOcrZoneStart.y)});}} onPointerUp={()=>setPpOcrZoneStart(null)}>
-              <img src={ppOcrSourceUrl} alt="Captura para definir zonas PP-OCRv6"/>
-              {ppOcrZones.map(zone=><div key={zone.id} className="pp-ocr-zone-box" style={{left:`${zone.x*100}%`,top:`${zone.y*100}%`,width:`${zone.width*100}%`,height:`${zone.height*100}%`}}><span>{zone.label}</span></div>)}
-              {ppOcrZoneDraft && <div className="pp-ocr-zone-box is-draft" style={{left:`${ppOcrZoneDraft.x*100}%`,top:`${ppOcrZoneDraft.y*100}%`,width:`${ppOcrZoneDraft.width*100}%`,height:`${ppOcrZoneDraft.height*100}%`}}/>}
+            <div className="pp-ocr-zone-canvas"
+              onPointerDown={event=>{const rect=event.currentTarget.getBoundingClientRect();const x=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));const y=Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height));setPpOcrZoneStart({x,y});setPpOcrZoneDraft({x,y,width:0,height:0});event.currentTarget.setPointerCapture(event.pointerId);}}
+              onPointerMove={event=>{if(!ppOcrZoneStart)return;const rect=event.currentTarget.getBoundingClientRect();const x=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));const y=Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height));setPpOcrZoneDraft({x:Math.min(x,ppOcrZoneStart.x),y:Math.min(y,ppOcrZoneStart.y),width:Math.abs(x-ppOcrZoneStart.x),height:Math.abs(y-ppOcrZoneStart.y)});}}
+              onPointerUp={event=>{if(ppOcrZoneStart){const rect=event.currentTarget.getBoundingClientRect();const x=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));const y=Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height));setPpOcrZoneDraft({x:Math.min(x,ppOcrZoneStart.x),y:Math.min(y,ppOcrZoneStart.y),width:Math.abs(x-ppOcrZoneStart.x),height:Math.abs(y-ppOcrZoneStart.y)});}setPpOcrZoneStart(null);}}>
+              <img src={ppOcrSourceUrl} alt="Captura de referencia para delimitar zonas PP-OCRv6" draggable={false} style={{display:"block",width:"100%",height:"auto",border:"1px solid #59616d"}}/>
+              {ppOcrZones.map(zone=><div key={zone.id} style={{position:"absolute",left:(zone.x*100)+"%",top:(zone.y*100)+"%",width:(zone.width*100)+"%",height:(zone.height*100)+"%",border:"2px solid #f59e0b",background:"rgba(245,158,11,.12)",boxSizing:"border-box",pointerEvents:"none"}}><span style={{position:"absolute",left:0,top:0,background:"#f59e0b",color:"#111",fontSize:"11px",lineHeight:1.2,padding:"3px 5px"}}>{zone.label}</span></div>)}
+              {ppOcrZoneDraft && <div style={{position:"absolute",left:(ppOcrZoneDraft.x*100)+"%",top:(ppOcrZoneDraft.y*100)+"%",width:(ppOcrZoneDraft.width*100)+"%",height:(ppOcrZoneDraft.height*100)+"%",border:"2px dashed #38bdf8",background:"rgba(56,189,248,.12)",boxSizing:"border-box",pointerEvents:"none"}}/>}
             </div>
-            <p className="telemetry-status">{ppOcrZones.length?ppOcrZones.map(z=>z.label).join(" · "):"Sin zonas definidas: se analizará la imagen completa."}</p>
+            <div className="ocr-region-list">
+              {ppOcrZones.map(zone=><div key={zone.id} className="pathbar"><strong>{zone.label}</strong><small>{Math.round(zone.x*100)}%, {Math.round(zone.y*100)}% · {Math.round(zone.width*100)}×{Math.round(zone.height*100)}%</small><button type="button" className="secondary-action" onClick={()=>{const next=ppOcrZones.filter(item=>item.id!==zone.id);setPpOcrZones(next);localStorage.setItem("starlight.ppOcrZones",JSON.stringify(next));}}>ELIMINAR</button></div>)}
+            </div>
+            <p className="telemetry-status">{ppOcrZones.length?ppOcrZones.length+" zona(s) guardadas. Dibuja otra región o ejecuta el análisis.":"Sin zonas guardadas. Dibuja un rectángulo y pulsa AÑADIR ZONA DIBUJADA."}</p>
           </div>}
         </div>
         <p className={ppOcrStatus.startsWith("ERROR") ? "pp-ocr-status is-error" : "pp-ocr-status"}>{ppOcrStatus}</p>

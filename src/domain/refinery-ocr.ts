@@ -222,7 +222,7 @@ function parseFragmentedSetupMaterials(text: string): RefineryMaterialLine[] {
     { re: /TARANITE/gi, name: "TARANITE" },
     { re: /QUANTANIUM/gi, name: "QUANTANIUM" },
     { re: /COBRE|COPPER/gi, name: "COBRE" },
-    { re: /ORO|GOLD/gi, name: "ORO" }
+    { re: /ORO|GOLD/gi, name: "ORO" },\n    { re: /MATERIAL INERTE|INERT MATERIAL/gi, name: "MATERIAL INERTE" }
   ];
   const found: Array<{ index:number; end:number; name:string }> = [];
   for (const anchor of anchors) {
@@ -238,7 +238,7 @@ function parseFragmentedSetupMaterials(text: string): RefineryMaterialLine[] {
     if(nums.length<2) continue;
     const quality=nums[0], quantity=nums[1], produced=nums[2] ?? null;
     if(quality<1 || quality>1000 || /MATERIAL INERTE/i.test(body.slice(item.index, item.end))) continue;
-    const key=normalizeMaterial(item.name), prior=grouped.get(key);
+    if(item.name==="MATERIAL INERTE") continue;\n    const key=normalizeMaterial(item.name), prior=grouped.get(key);
     const grade={quality,quantityCscu:quantity,quantityScu:round2(quantity/10),yieldScu:produced==null?null:round2(produced/100),toDo:null,done:null,yieldCscu:produced};
     if(!prior) grouped.set(key,{material:item.name,quality,quantityCscu:quantity,quantityScu:grade.quantityScu,yieldScu:grade.yieldScu,yieldCscu:produced,toDo:null,done:null});
     else {

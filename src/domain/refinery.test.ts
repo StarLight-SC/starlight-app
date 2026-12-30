@@ -55,6 +55,21 @@ describe("refinery OCR work-order lifecycle", () => {
     expect(second.queues[0].remainingSeconds).toBe(3209);
   });
 
+  it("links quote and queue snapshots by operation ID and updates one queue", () => {
+    const operationId = "REF-OP-QUOTE-001";
+    const quoteMatchedQueue = applyRefinerySnapshot(null, [row({ operationId })], "2026-12-28T10:00:00.000Z")!;
+    const activityId = quoteMatchedQueue.id;
+    const updated = applyRefinerySnapshot(quoteMatchedQueue, [row({
+      operationId, timerText: "52m 10s",
+      materials: [{ ...materials[0], yieldScu: 61 }]
+    })], "2026-12-28T10:00:10.000Z")!;
+    expect(updated.id).toBe(activityId);
+    expect(updated.queues).toHaveLength(1);
+    expect(updated.queues[0].operationId).toBe(operationId);
+    expect(updated.queues[0].remainingSeconds).toBe(3130);
+    expect(updated.queues[0].materials[0].yieldScu).toBe(61);
+  });
+
   it("tracks multiple Work Orders independently inside the same activity", () => {
     const activity = applyRefinerySnapshot(null, [row(), row({ workOrderNumber: "2", materials: [materials[0]] })])!;
     expect(activity.queues).toHaveLength(2);

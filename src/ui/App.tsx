@@ -328,6 +328,23 @@ export function App() {
             toDo: null,
             done: null
           }]);
+          // A new queue may only consume a quote when every confirmed quality
+          // has a complete numeric row in that exact quote. Never create a
+          // partial order or borrow numbers from an unrelated/older quote.
+          if (!existingQueue && stagedSetup) {
+            const unmatchedGrades = observation.materials.flatMap(material =>
+              (material.qualityBreakdown ?? [{ quality: material.quality }]).filter(grade => {
+                const source = sourceGrades.find(item => item.quality != null && item.quality === grade.quality);
+                return !source || source.quantityCscu == null || source.yieldCscu == null;
+              }).map(grade => grade.quality ?? "desconocida")
+            );
+            if (unmatchedGrades.length) {
+              const message = `No se creó la actividad: la cotización pendiente no coincide con las calidades de la cola (${unmatchedGrades.join(", ")}). Se conservaron intactas las actividades anteriores.`;
+              setRefineryQueueState({ status: "error", message });
+              setRefineryOcrStatus(`ERROR: ${message}`);
+              return;
+            }
+          }
           observation.materials = observation.materials.map(live => {
             const liveGrades = live.qualityBreakdown ?? [{
               quality: live.quality,

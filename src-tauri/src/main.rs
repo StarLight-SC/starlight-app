@@ -603,12 +603,13 @@ fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<RefineryOcrCaptur
             Err(_) => continue,
         };
         let normalized_context = refinery_context_normalize(&original_text);
+        // The configuration/quote screen also contains the static
+        // "PROCESANDO" section and "ORDEN DE 0". Only a real remaining-time
+        // label distinguishes the confirmed queue phase.
         let confirmed_phase = (normalized_context.contains("procesando")
             || normalized_context.contains("processing"))
             && (normalized_context.contains("tiemporestante")
-                || normalized_context.contains("timeremaining")
-                || normalized_context.contains("orden")
-                || normalized_context.contains("workorder"));
+                || normalized_context.contains("timeremaining"));
         let phase_regions = if confirmed_phase { &_config.confirmed_regions } else { &_config.regions };
         let selected_image = if scale == 2 { &enhanced } else { &original };
         let selected_rows = recognize_refinery_image_positioned(selected_image, &engine, phase_regions);
@@ -620,6 +621,15 @@ fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<RefineryOcrCaptur
             },
             _ => continue,
         };
+        // Region profiles focus OCR but must not hide fields that are outside
+        // a saved crop (quote price, timer, queue rows). Add the full-frame
+        // rows as a safety net; normalized coordinates let frame voting merge
+        // overlapping region/full-frame readings without losing table layout.
+        if !phase_regions.is_empty() {
+            if let Ok(rows) = recognize_refinery_image_rows(&original, &engine) {
+                selected_rows.extend(rows);
+            }
+        }
         // Keep real screen coordinates through multi-frame voting. The old
         // text->line-index conversion discarded the geometry and made the
         // five-frame vote compare artificial positions rather than pixels.

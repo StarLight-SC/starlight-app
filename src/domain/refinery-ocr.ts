@@ -7,7 +7,21 @@ function normalizeMaterial(value: string) {
   return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/\s+/g, " ").trim();
 }
 function parseTimer(text: string) {
-  return text.match(/\b(?:(?:\d{1,2}h\s*)?(?:\d{1,2}m(?:\s*\d{1,2}s)?|\d{1,2}s)|\d{1,3}:\d{2}(?::\d{2})?)\b/i)?.[0]?.trim() ?? null;
+  const value = text.match(/\b(?:(?:\d{1,2}h\s*)?(?:\d{1,2}m(?:\s*\d{1,2}s)?|\d{1,2}s)|\d{1,3}:\d{2}(?::\d{2})?)\b/i)?.[0]?.trim();
+  if (!value) return null;
+
+  const clock = /^(?:(\d{1,3}):)?([0-5]?\d):([0-5]\d)$/.exec(value);
+  if (clock) {
+    const total = Number(clock[1] ?? 0) * 3600 + Number(clock[2]) * 60 + Number(clock[3]);
+    return total > 0 ? value : null;
+  }
+
+  const labeled = /^(?:(\d{1,2})h\s*)?(?:(\d{1,2})m(?:\s*(\d{1,2})s)?|(\d{1,2})s)$/i.exec(value);
+  if (!labeled) return null;
+  const total = Number(labeled[1] ?? 0) * 3600
+    + Number(labeled[2] ?? 0) * 60
+    + Number(labeled[3] ?? labeled[4] ?? 0);
+  return total > 0 ? value : null;
 }
 function round2(value: number) { return Math.round(value * 100) / 100; }
 

@@ -185,6 +185,11 @@ describe("refinery quote and processing phase boundaries", () => {
       "LARANITE [FBR] 510 50 22", "PRECIO TOTAL 1135.00 UEC"
     ];
     expect(parseRefinerySetupSnapshot([...base, "TIEMPO DE", "--"].join("\n"))).toBeNull();
+    expect(parseRefinerySetupSnapshot([...base, "TIEMPO DE", "00:00"].join("\n"))).toBeNull();
+    expect(parseRefineryOcrText([
+      "PROCESANDO", "ORDEN DE 1", "MATERIALES PRODUCIDOS CALIDAD PRODUCIR HACER HECHO",
+      "CORUNDUM [FBR] 504 132 102 31", "TIEMPO RESTANTE 00:00"
+    ].join("\n"))).toBeNull();
     expect(parseRefinerySetupSnapshot([...base, "TIEMPO DE", "27m 13s"].join("\n"))).not.toBeNull();
     expect(parseRefinerySetupSnapshot([...base, "TIEMPO DE", "1h 02m"].join("\n"))).not.toBeNull();
   });

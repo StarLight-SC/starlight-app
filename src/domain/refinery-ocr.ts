@@ -211,9 +211,9 @@ function extractTimerAcrossLines(lines: string[]): string | null {
 function parseFragmentedSetupMaterials(text: string): RefineryMaterialLine[] {
   const lines = normalizedOcrLines(text);
   const joined = lines.join(" ").replace(/\s+/g, " ");
-  const start = joined.search(/MATERIALES?\s+SELECCIONADOS?|SELECTED\s+MATERIALS|MATERIALS?\s+SELECTED/i);
+  const start = joined.search(/MATERIALES?\s+SELECCIONADOS?|joined.search(/MATERIALES?\\s+SELECCIONADOS?(?=\\s|CALIDAD|QUANTITY|QUANT)|SELECTED\\s+MATERIALS|MATERIALS?\\s+SELECTED/i);
   if (start < 0) return parseSelectedMaterials(lines);
-  const body = joined.slice(start).replace(/^MATERIALES?\s+SELECCIONADOS?\s*/i, "");
+  const body = joined.slice(start).replace(/^MATERIALES?\\s+SELECCIONADOS?(?:\\s*CALIDAD|\\s+)?/i, "").replace(/^SELECTED\\s+MATERIALS|^MATERIALS?\\s+SELECTED/i, "");
   const anchors = [
     { re: /(?:CORUNDUM|UND(?:UM|IJM|IM))(?:\s*\([^)]*\))?/gi, name: "CORUNDUM" },
     { re: /(?:ALUMINIO|ALUMINUM|LIMINIO)(?:\s*\([^)]*\))?/gi, name: "ALUMINIO" },

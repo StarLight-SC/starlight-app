@@ -42,6 +42,8 @@ export function App() {
   refineryOcrConfigRef.current = refineryOcrConfig;
   const [refineryOcrStatus, setRefineryOcrStatus] = useState("OCR de refinería desactivado");
   const [refineryQuoteNotice, setRefineryQuoteNotice] = useState("");
+  const [refineryQuoteState, setRefineryQuoteState] = useState<{ status: "waiting" | "success" | "error"; message: string }>({ status: "waiting", message: "A la espera de datos de cotización…" });
+  const [refineryQueueState, setRefineryQueueState] = useState<{ status: "waiting" | "processing" | "success" | "error"; message: string }>({ status: "waiting", message: "A la espera de detectar la cola de refinado…" });
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
   const [refineryOcrCapture, setRefineryOcrCapture] = useState<RefineryOcrCapture | null>(null);
   const [ocrFilePreview, setOcrFilePreview] = useState("");
@@ -209,7 +211,9 @@ export function App() {
                 : item.quality != null && item.quantityCscu != null))
             );
             if (!complete) {
-              setRefineryOcrStatus("ERROR: cotización detectada, pero faltan datos obligatorios. No se ha guardado el snapshot.");
+              const message = "No se pudo guardar la cotización: faltan datos obligatorios.";
+              setRefineryQuoteState({ status: "error", message });
+              setRefineryOcrStatus(`ERROR: ${message}`);
               return;
             }
             let snapshots: ReturnType<typeof parseRefinerySetupSnapshot>[] = [];
@@ -233,12 +237,22 @@ export function App() {
               localStorage.setItem(snapshotsKey, JSON.stringify(snapshots));
             }
             setRefineryQuoteNotice(`✓ Cotización guardada correctamente · ${snapshots.length} pendiente(s) de confirmar.`);
+            setRefineryQuoteState({ status: "success", message: "Cotización guardada correctamente." });
             setRefineryOcrStatus(`Cotización guardada temporalmente · ${snapshots.length} snapshot(s) pendientes de confirmar.`);
             return;
           }
 
           const observation = parseRefineryOcrText(payload);
-          if (!observation) return;
+          if (!observation) {
+            const normalizedText = payload.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLocaleUpperCase();
+            if (normalizedText.includes("MATERIALES PRODUCIDOS") || (normalizedText.includes("TIEMPO RESTANTE") && normalizedText.includes("PROCESANDO"))) {
+              setRefineryQueueState({ status: "error", message: "No se pudieron leer o validar los datos de la cola." });
+            } else if (normalizedText.includes("SELECCION DE MATERIALES") || normalizedText.includes("SISTEMA DE REFINERIA") || normalizedText.includes("REFINERY SYSTEM")) {
+              setRefineryQuoteState({ status: "error", message: "No se pudo leer o guardar la cotización: datos incompletos o no reconocidos." });
+            }
+            return;
+          }
+          setRefineryQueueState({ status: "processing", message: `Cola ${observation.workOrderNumber} detectada · procesando datos OCR…` });
 
           // La captura y el OCR ya han terminado antes de emitir este evento.
           // Esperamos 3 segundos antes de consolidar la orden para dar margen a
@@ -275,7 +289,9 @@ export function App() {
           if (!existingQueue) {
             stagedSetup = [...snapshots].reverse().find(compatible) ?? null;
             if (!stagedSetup) {
-              setRefineryOcrStatus("ERROR: no se ha podido generar la actividad. No existe una cotización temporal válida que coincida con esta cola (ubicación, materiales y calidades). Actividad no creada.");
+              const message = "No se pudo validar la cola: no existe una cotización compatible (ubicación, materiales y calidades). Actividad no creada.";
+              setRefineryQueueState({ status: "error", message });
+              setRefineryOcrStatus(`ERROR: ${message}`);
               return;
             }
           }
@@ -315,7 +331,9 @@ export function App() {
           const nextActivity = applyRefinerySnapshot(refineryActivityRef.current, [structuredObservation]);
           const orderCreated = nextActivity?.queues.some(queue => queue.workOrderNumber === observation.workOrderNumber) === true;
           if (!nextActivity || !orderCreated) {
-            setRefineryOcrStatus("ERROR: la cola se ha detectado, pero no se ha podido crear o actualizar la actividad.");
+            const message = "No se pudieron guardar los datos de cola: no se pudo crear o actualizar la actividad.";
+            setRefineryQueueState({ status: "error", message });
+            setRefineryOcrStatus(`ERROR: ${message}`);
             return;
           }
 
@@ -329,6 +347,7 @@ export function App() {
             setRefineryOcrStatus(`Actividad de refinería creada · orden ${observation.workOrderNumber}. Snapshot asociado y archivado.`);
           }
 
+          setRefineryQueueState({ status: "success", message: `Datos de cola capturados y validados · Actividad ${refineryActivityRef.current?.code ?? "de refinería"} guardada en Minería Espacial (orden ${observation.workOrderNumber}).` });
           setRefineryOcrCapture(null);
           setRefineryOcrPreview("");
           }, 3000);
@@ -824,7 +843,10 @@ export function App() {
           <button onClick={saveRefineryOcrConfig}>GUARDAR CONFIGURACIÓN</button>
         </div>
         <p className="telemetry-status" role="status">{refineryOcrStatus}</p>
-        {refineryQuoteNotice && <p className="telemetry-status" role="status" style={{ color: "#62d6a5", fontWeight: 700 }}>{refineryQuoteNotice}</p>}
+        <div className="refinery-process-statuses" aria-live="polite">
+          <div className={`refinery-process-status is-${refineryQuoteState.status}`} role="status"><span className="refinery-process-dot" /><div><strong>FASE 1 · COTIZACIÓN</strong><span>{refineryQuoteState.message}</span></div></div>
+          <div className={`refinery-process-status is-${refineryQueueState.status}`} role="status"><span className="refinery-process-dot" /><div><strong>FASE 2 · COLA DE REFINADO</strong><span>{refineryQueueState.message}</span></div></div>
+        </div>
         {refineryOcrCapture && <div className="refinery-live-capture">
           <h4>ÚLTIMA CAPTURA DE LA INTERFAZ DE REFINERÍA</h4>
           <img src={refineryOcrCapture.imageDataUrl} alt="Último fotograma de la interfaz de refinería" style={{ display: "block", width: "100%", maxHeight: "480px", objectFit: "contain", background: "#080b10", borderRadius: "8px" }} />

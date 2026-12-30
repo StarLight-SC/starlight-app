@@ -46,6 +46,8 @@ export function App() {
   const [refineryQueueState, setRefineryQueueState] = useState<{ status: "waiting" | "processing" | "success" | "error"; message: string }>({ status: "waiting", message: "A la espera de detectar la cola de refinado…" });
   const [refineryOcrPreview, setRefineryOcrPreview] = useState("");
   const [refineryOcrCapture, setRefineryOcrCapture] = useState<RefineryOcrCapture | null>(null);
+  const [refineryCaptureDiagnostics, setRefineryCaptureDiagnostics] = useState("Sin capturas recientes.");
+  const ocrCaptureBusyRef = useRef(false);
   const [ocrFilePreview, setOcrFilePreview] = useState("");
   const [ocrTestSetupPath, setOcrTestSetupPath] = useState("");
   const [ocrTestSetupUrl, setOcrTestSetupUrl] = useState("");
@@ -189,6 +191,7 @@ export function App() {
           if (!active) return;
           setRefineryOcrCapture(payload);
           setRefineryOcrPreview(payload.text.slice(0, 4000));
+          setRefineryCaptureDiagnostics(`CAPTURA CORRECTA · ${payload.framesRecognized}/${payload.framesCaptured} fotogramas reconocidos · ${payload.width}×${payload.height}.`);
         }));
         unlisten.push(await listen<string>("refinery-ocr-text", ({ payload }) => {
           if (!active) return;
@@ -740,18 +743,42 @@ export function App() {
     } catch (reason) { setOcrFileStatus("No se pudieron procesar las imágenes de prueba: " + String(reason)); }
   }
 
-  async function testRefineryOcr() {
+  async function captureRefineryNow(source: "atajo" | "botón" = "botón") {
+    if (ocrCaptureBusyRef.current) {
+      setRefineryCaptureDiagnostics("CAPTURA OMITIDA · Ya hay una captura en curso.");
+      return;
+    }
+    ocrCaptureBusyRef.current = true;
     setError("");
-    setRefineryOcrStatus("Realizando captura de prueba…");
+    setRefineryCaptureDiagnostics(`CAPTURA SOLICITADA · Origen: ${source}.`);
+    setRefineryOcrStatus("Capturando la ventana de Star Citizen y ejecutando OCR…");
     try {
-      const capture = await invoke<RefineryOcrCapture>("test_refinery_ocr", { config: { enabled: refineryOcrConfig.enabled, displayIndex: refineryOcrConfig.displayIndex, intervalMs: refineryOcrConfig.intervalMs, executablePath: refineryOcrConfig.executablePath, regions: refineryOcrConfig.regions, confirmedRegions: refineryOcrConfig.confirmedRegions } });
+      const capture = await invoke<RefineryOcrCapture>("capture_refinery_ocr_now", {
+        config: {
+          enabled: refineryOcrConfigRef.current.enabled,
+          displayIndex: refineryOcrConfigRef.current.displayIndex,
+          intervalMs: refineryOcrConfigRef.current.intervalMs,
+          executablePath: refineryOcrConfigRef.current.executablePath,
+          regions: refineryOcrConfigRef.current.regions,
+          confirmedRegions: refineryOcrConfigRef.current.confirmedRegions
+        }
+      });
       setRefineryOcrCapture(capture);
       setRefineryOcrPreview(capture.text.slice(0, 4000));
-      setRefineryOcrStatus(`Captura manual correcta · ${capture.framesRecognized}/${capture.framesCaptured} fotogramas · ${capture.width}×${capture.height}.`);
+      setRefineryOcrStatus(`Captura procesada · ${capture.framesRecognized}/${capture.framesCaptured} fotogramas reconocidos.`);
+      setRefineryCaptureDiagnostics(`CAPTURA Y OCR CORRECTOS · ${capture.framesRecognized}/${capture.framesCaptured} fotogramas · ${capture.width}×${capture.height}. Esperando validación de fase.`);
     } catch (reason) {
-      setRefineryOcrStatus(String(reason));
+      const message = String(reason);
+      setRefineryOcrStatus(`ERROR DE CAPTURA/OCR: ${message}`);
+      setRefineryCaptureDiagnostics(`ERROR · ${message}`);
       setRefineryOcrPreview("");
+    } finally {
+      ocrCaptureBusyRef.current = false;
     }
+  }
+
+  async function testRefineryOcr() {
+    await captureRefineryNow("botón");
   }
 
   useEffect(() => {
@@ -763,15 +790,7 @@ export function App() {
         await unregister(shortcut).catch(() => {});
         await register(shortcut, async event => {
           if (event.state !== "Pressed" || !active) return;
-          try {
-            const current = refineryOcrConfigRef.current;
-            const nextEnabled = !current.enabled;
-            const saved = await invoke<RefineryOcrConfig>("save_refinery_ocr_config", {
-              config: { enabled: nextEnabled, displayIndex: current.displayIndex, intervalMs: current.intervalMs, executablePath: current.executablePath, regions: current.regions, confirmedRegions: current.confirmedRegions }
-            });
-            setRefineryOcrConfig(value => ({ ...saved, shortcut: value.shortcut }));
-            setRefineryOcrStatus(saved.enabled ? "Detección de refinería activada mediante atajo global." : "Detección de refinería desactivada mediante atajo global.");
-          } catch (reason) { setRefineryOcrStatus(String(reason)); }
+          await captureRefineryNow("atajo");
         });
       } catch (reason) {
         if (active) setRefineryOcrStatus("No se pudo registrar el atajo global: " + String(reason));
@@ -916,10 +935,11 @@ export function App() {
         </div>
         <div className="ocr-actions">
           <button className="secondary-action" onClick={() => void setRefineryOcrEnabled(!refineryOcrConfig.enabled)}>{refineryOcrConfig.enabled ? "DETENER DETECCIÓN AUTOMÁTICA" : "ACTIVAR DETECCIÓN AUTOMÁTICA"}</button>
-          <button className="secondary-action" onClick={testRefineryOcr}>PROBAR CAPTURA MANUAL</button>
+          <button className="secondary-action" onClick={testRefineryOcr}>CAPTURAR Y PROCESAR AHORA</button>
           <button onClick={saveRefineryOcrConfig}>GUARDAR CONFIGURACIÓN</button>
         </div>
         <p className="telemetry-status" role="status">{refineryOcrStatus}</p>
+        <div className="refinery-capture-diagnostics" role="status" aria-live="polite">{refineryCaptureDiagnostics}</div>
         <div className="refinery-process-statuses" aria-live="polite">
           <div className={`refinery-process-status is-${refineryQuoteState.status}`} role="status"><span className="refinery-process-dot" /><div><strong>FASE 1 · COTIZACIÓN</strong><span>{refineryQuoteState.message}</span></div></div>
           <div className={`refinery-process-status is-${refineryQueueState.status}`} role="status"><span className="refinery-process-dot" /><div><strong>FASE 2 · COLA DE REFINADO</strong><span>{refineryQueueState.message}</span></div></div>

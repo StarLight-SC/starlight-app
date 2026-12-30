@@ -168,6 +168,7 @@ function extractRefineryTotalPrice(lines: string[]): number | null {
 }
 
 export interface RefinerySetupSnapshot {
+  operationId?: string;
   method: string | null;
   selectedShip: string | null;
   location: string | null;

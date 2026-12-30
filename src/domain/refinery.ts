@@ -167,7 +167,8 @@ export function applyRefinerySnapshot(
     const workOrderNumber = row.workOrderNumber.trim();
     const existingId = activity.activeWorkOrders[workOrderNumber];
     const existing = activity.queues.find((item) =>
-      (row.operationId && item.operationId === row.operationId) || item.id === existingId
+      item.workOrderNumber === workOrderNumber &&
+      (row.operationId ? item.operationId === row.operationId : item.id === existingId)
     );
     if (existing) {
       activity.activeWorkOrders[workOrderNumber] = existing.id;

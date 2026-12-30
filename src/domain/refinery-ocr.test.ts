@@ -185,7 +185,7 @@ describe("bilingual refinery OCR phases", () => {
       "TARANITE (C.) [FBR] 310 782 --", "TARANITE (C.) [FBR] 525 71 --",
       "INERT MATERIAL 0 99 0", "HEPHAESTANITE (C.) [FBR] 330 368 --",
       "TOTAL PRICE 158.00 UEC"
-    ].join("\\n");
+    ].join("\n");
     const result = parseRefinerySetupSnapshot(quote);
     expect(result).not.toBeNull();
     expect(result).toMatchObject({
@@ -206,7 +206,7 @@ describe("bilingual refinery OCR phases", () => {
       "PROCESSING", "WORK ORDER 1", "PRODUCED MATERIALS QUALITY PRODUCE",
       "TARANITE [FBR] 310 337", "TARANITE [FBR] 525 32",
       "HEPHAESTANITE [FBR] 330 164", "TIME REMAINING 1h 1m"
-    ].join("\\n");
+    ].join("\n");
     const result = parseRefineryOcrText(queue);
     expect(result).not.toBeNull();
     expect(result?.timerText).toBe("1h 1m");

@@ -393,3 +393,23 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .refinery-raw-ocr summary{cursor:pointer;letter-spacing:.08em;font-weight:700;color:#d99a54}
 .refinery-raw-ocr pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;color:#c9c4bb;font:10px/1.5 Consolas,monospace}
 @media(max-width:700px){.refinery-material-row{grid-template-columns:minmax(125px,1.5fr) minmax(55px,.7fr) minmax(75px,.8fr)}}
+
+
+/* Indicadores permanentes e independientes del flujo OCR de refinería */
+.refinery-process-statuses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 18px}
+.refinery-process-status{display:flex;align-items:center;gap:11px;min-height:64px;padding:12px 15px;border:1px solid #49433b;border-radius:8px;background:#151719;color:#b9c0c3}
+.refinery-process-status>div{display:flex;flex-direction:column;gap:5px;min-width:0}
+.refinery-process-status strong{font-size:9px;letter-spacing:.12em;color:#9da7aa}
+.refinery-process-status span:not(.refinery-process-dot){font-size:11px;line-height:1.4}
+.refinery-process-dot{width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#899397}
+.refinery-process-status.is-waiting{border-color:#49433b;color:#b9c0c3}
+.refinery-process-status.is-processing{border-color:#365c83;background:#111b26;color:#9dc9f4}
+.refinery-process-status.is-processing .refinery-process-dot{background:#58a9f4;box-shadow:0 0 9px #58a9f488}
+.refinery-process-status.is-processing strong{color:#8fc5f5}
+.refinery-process-status.is-success{border-color:#286747;background:#10251c;color:#8ce0ad}
+.refinery-process-status.is-success .refinery-process-dot{background:#45d59a;box-shadow:0 0 9px #45d59a88}
+.refinery-process-status.is-success strong{color:#69d5a5}
+.refinery-process-status.is-error{border-color:#853d3d;background:#281516;color:#ff9b9b}
+.refinery-process-status.is-error .refinery-process-dot{background:#ef6262;box-shadow:0 0 9px #ef626288}
+.refinery-process-status.is-error strong{color:#ff8585}
+@media(max-width:760px){.refinery-process-statuses{grid-template-columns:1fr}}

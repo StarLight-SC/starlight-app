@@ -282,15 +282,13 @@ export function App() {
           const normalizeName = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").toLocaleUpperCase();
           const normalizeLocation = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").toLocaleUpperCase();
           const compatible = (candidate: NonNullable<ReturnType<typeof parseRefinerySetupSnapshot>>) => {
-            if (candidate.totalCostUec == null || !candidate.materials.length) return false;
-            if (candidate.location && observation.location && normalizeLocation(candidate.location) !== normalizeLocation(observation.location)) return false;
-            return observation.materials.every(live => {
-              const configured = candidate.materials.find(item => normalizeName(item.material) === normalizeName(live.material));
-              if (!configured) return false;
-              const configuredGrades = configured.qualityBreakdown ?? [{ quality: configured.quality }];
-              const liveGrades = live.qualityBreakdown ?? [{ quality: live.quality }];
-              return liveGrades.every(grade => grade.quality != null && configuredGrades.some(source => source.quality === grade.quality));
-            });
+            // The first-phase OCR can misread material names or qualities.
+            // Do not reject a valid quote for that reason: the processing
+            // screen is the authoritative source and will replace those rows.
+            if (candidate.totalCostUec == null || !Number.isFinite(candidate.totalCostUec) || !candidate.materials.length) return false;
+            if (candidate.location && observation.location &&
+                normalizeLocation(candidate.location) !== normalizeLocation(observation.location)) return false;
+            return true;
           };
           if (!existingQueue) {
             stagedSetup = [...snapshots].reverse().find(compatible) ?? null;

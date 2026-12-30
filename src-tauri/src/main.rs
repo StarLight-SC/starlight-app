@@ -561,18 +561,42 @@ fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<RefineryOcrCaptur
         } else {
             original.clone().grayscale().adjust_contrast(28.0)
         };
+        // First classify the live screen from a full-frame OCR pass. The
+        // reference images only define normalized regions; runtime always
+        // captures the actual Star Citizen window and applies the matching
+        // profile to that live frame.
         let original_rows = recognize_refinery_image_rows(&original, &engine);
-        let enhanced_rows = recognize_refinery_image_rows(&enhanced, &engine);
-        let selected = match (original_rows, enhanced_rows) {
-            (Ok(original_rows), Ok(enhanced_rows)) => {
-                let original_text = original_rows.iter().map(|(_, _, line)| line.as_str()).collect::<Vec<_>>().join("\n");
-                let enhanced_text = enhanced_rows.iter().map(|(_, _, line)| line.as_str()).collect::<Vec<_>>().join("\n");
-                if refinery_ocr_quality(&enhanced_text) > refinery_ocr_quality(&original_text) { enhanced_rows } else { original_rows }
-            }
-            (Ok(rows), Err(_)) | (Err(_), Ok(rows)) => rows,
-            (Err(_), Err(_)) => continue,
+        let original_text = match original_rows {
+            Ok(rows) => rows.iter().map(|(_, _, line)| line.as_str()).collect::<Vec<_>>().join("\n"),
+            Err(_) => continue,
         };
-        if !selected.is_empty() { recognized_frames.push(selected); }
+        let normalized_context = refinery_context_normalize(&original_text);
+        let confirmed_phase = (normalized_context.contains("procesando")
+            || normalized_context.contains("processing"))
+            && (normalized_context.contains("tiemporestante")
+                || normalized_context.contains("timeremaining")
+                || normalized_context.contains("orden")
+                || normalized_context.contains("workorder"));
+        let phase_regions = if confirmed_phase { &_config.confirmed_regions } else { &_config.regions };
+        let selected_image = if scale == 2 { &enhanced } else { &original };
+        let selected_text = recognize_refinery_image(selected_image, &engine, phase_regions);
+        let selected_text = match selected_text {
+            Ok(text) if !text.trim().is_empty() => text,
+            _ if phase_regions.is_empty() => original_text.clone(),
+            _ => continue,
+        };
+        // Keep the phase explicit in the diagnostic stream. The parser still
+        // receives the OCR labels and visible text, never inferred field data.
+        let phase_label = if confirmed_phase { "[FASE:COLA_CONFIRMADA]" } else { "[FASE:CONFIGURACION]" };
+        let phase_rows = selected_text.split('\n')
+            .enumerate()
+            .map(|(index, line)| (index as f32, 0.0, line.to_string()))
+            .collect::<Vec<_>>();
+        let mut phase_rows = phase_rows;
+        if !phase_rows.is_empty() {
+            phase_rows.insert(0, (0.0, 0.0, phase_label.to_string()));
+            recognized_frames.push(phase_rows);
+        }
     }
     if recognized_frames.is_empty() {
         return Err("Windows OCR no pudo reconocer ninguno de los fotogramas capturados.".into());

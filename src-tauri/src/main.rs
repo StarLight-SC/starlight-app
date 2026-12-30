@@ -335,15 +335,15 @@ fn recognize_refinery_image_rows(
 }
 
 #[cfg(target_os = "windows")]
-fn recognize_refinery_image(
+fn recognize_refinery_image_positioned(
     image: &image::DynamicImage,
     engine: &windows::Media::Ocr::OcrEngine,
     regions: &[RefineryOcrRegion],
-) -> Result<String, String> {
+) -> Result<Vec<(f32, f32, String)>, String> {
     if regions.is_empty() {
-        return Ok(recognize_refinery_image_rows(image, engine)?
-            .into_iter().map(|(_, _, text)| text).collect::<Vec<_>>().join("\n"));
+        return recognize_refinery_image_rows(image, engine);
     }
+
     let mut output = Vec::new();
     for region in regions {
         if region.label.to_ascii_uppercase().contains("IGNORAR") { continue; }
@@ -355,11 +355,38 @@ fn recognize_refinery_image(
         let crop_width = width.min(image.width() - x);
         let crop_height = height.min(image.height() - y);
         let crop = image.crop_imm(x, y, crop_width, crop_height);
-        let lines = recognize_refinery_image_rows(&crop, engine)?;
-        let text = lines.into_iter().map(|(_, _, text)| text).collect::<Vec<_>>().join("\n");
-        if !text.trim().is_empty() { output.push(format!("[{}]\n{}", region.label, text)); }
+        let rows = recognize_refinery_image_rows(&crop, engine)?;
+        if rows.is_empty() { continue; }
+
+        // Keep the crop's real word-row coordinates in the coordinate space
+        // of the complete game window. Do not flatten to text before voting.
+        output.push((
+            (y as f32 / image.height() as f32) * 1000.0,
+            (x as f32 / image.width() as f32) * 1000.0,
+            format!("[{}]", region.label),
+        ));
+        for (local_y, local_x, text) in rows {
+            let global_y = ((y as f32 + local_y / 1000.0 * crop_height as f32)
+                / image.height() as f32) * 1000.0;
+            let global_x = ((x as f32 + local_x / 1000.0 * crop_width as f32)
+                / image.width() as f32) * 1000.0;
+            output.push((global_y, global_x, text));
+        }
     }
-    Ok(output.join("\n"))
+    output.sort_by(|left, right| left.0.partial_cmp(&right.0)
+        .unwrap_or(std::cmp::Ordering::Equal)
+        .then_with(|| left.1.partial_cmp(&right.1).unwrap_or(std::cmp::Ordering::Equal)));
+    Ok(output)
+}
+
+#[cfg(target_os = "windows")]
+fn recognize_refinery_image(
+    image: &image::DynamicImage,
+    engine: &windows::Media::Ocr::OcrEngine,
+    regions: &[RefineryOcrRegion],
+) -> Result<String, String> {
+    Ok(recognize_refinery_image_positioned(image, engine, regions)?
+        .into_iter().map(|(_, _, text)| text).collect::<Vec<_>>().join("\n"))
 }
 
 fn refinery_ocr_normalize(value: &str) -> String {
@@ -584,24 +611,21 @@ fn capture_refinery_ocr(_config: &RefineryOcrConfig) -> Result<RefineryOcrCaptur
                 || normalized_context.contains("workorder"));
         let phase_regions = if confirmed_phase { &_config.confirmed_regions } else { &_config.regions };
         let selected_image = if scale == 2 { &enhanced } else { &original };
-        let selected_text = recognize_refinery_image(selected_image, &engine, phase_regions);
-        let selected_text = match selected_text {
-            Ok(text) if !text.trim().is_empty() => text,
-            _ if phase_regions.is_empty() => original_text.clone(),
+        let selected_rows = recognize_refinery_image_positioned(selected_image, &engine, phase_regions);
+        let mut selected_rows = match selected_rows {
+            Ok(rows) if !rows.is_empty() => rows,
+            _ if phase_regions.is_empty() => match recognize_refinery_image_rows(&original, &engine) {
+                Ok(rows) if !rows.is_empty() => rows,
+                _ => continue,
+            },
             _ => continue,
         };
-        // Keep the phase explicit in the diagnostic stream. The parser still
-        // receives the OCR labels and visible text, never inferred field data.
+        // Keep real screen coordinates through multi-frame voting. The old
+        // text->line-index conversion discarded the geometry and made the
+        // five-frame vote compare artificial positions rather than pixels.
         let phase_label = if confirmed_phase { "[FASE:COLA_CONFIRMADA]" } else { "[FASE:CONFIGURACION]" };
-        let phase_rows = selected_text.split('\n')
-            .enumerate()
-            .map(|(index, line)| (index as f32, 0.0, line.to_string()))
-            .collect::<Vec<_>>();
-        let mut phase_rows = phase_rows;
-        if !phase_rows.is_empty() {
-            phase_rows.insert(0, (0.0, 0.0, phase_label.to_string()));
-            recognized_frames.push(phase_rows);
-        }
+        selected_rows.push((-50.0, 0.0, phase_label.to_string()));
+        recognized_frames.push(selected_rows);
     }
     if recognized_frames.is_empty() {
         return Err("Windows OCR no pudo reconocer ninguno de los fotogramas capturados.".into());

@@ -413,3 +413,8 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .refinery-process-status.is-error .refinery-process-dot{background:#ef6262;box-shadow:0 0 9px #ef626288}
 .refinery-process-status.is-error strong{color:#ff8585}
 @media(max-width:760px){.refinery-process-statuses{grid-template-columns:1fr}}
+
+
+/* Refinery activity: keep the four data columns aligned with the four cells rendered per row. */
+.refinery-material-row{grid-template-columns:minmax(160px,1.8fr) minmax(75px,.8fr) minmax(95px,.9fr) minmax(95px,.9fr)}
+@media(max-width:700px){.refinery-material-row{grid-template-columns:minmax(125px,1.5fr) minmax(55px,.7fr) minmax(75px,.8fr) minmax(75px,.8fr)}}

@@ -24,6 +24,8 @@ export interface RefineryMaterialLine {
 }
 
 export interface RefineryQueueObservation {
+  /** Shared identifier linking the setup quote to its confirmed queue. */
+  operationId?: string;
   /** Work Order number displayed by the Processing panel. */
   workOrderNumber: string;
   /** True only when OCR recognizes the PROCESSING state. */
@@ -43,6 +45,8 @@ export interface RefineryQueueObservation {
 
 export interface RefineryQueue {
   id: string;
+  /** Same operation identifier carried by the quote and queue snapshots. */
+  operationId?: string;
   workOrderNumber: string;
   method: string | null;
   location: string | null;
@@ -162,8 +166,11 @@ export function applyRefinerySnapshot(
   for (const { row, remainingSeconds } of valid) {
     const workOrderNumber = row.workOrderNumber.trim();
     const existingId = activity.activeWorkOrders[workOrderNumber];
-    const existing = activity.queues.find((item) => item.id === existingId);
+    const existing = activity.queues.find((item) =>
+      (row.operationId && item.operationId === row.operationId) || item.id === existingId
+    );
     if (existing) {
+      if (row.operationId) existing.operationId = row.operationId;
       existing.timerText=row.timerText!.trim(); existing.remainingSeconds=remainingSeconds; existing.timerUpdatedAt=observedAt;
       existing.durationSeconds=Math.max(existing.durationSeconds??remainingSeconds,remainingSeconds);
       for(const incoming of row.materials){
@@ -183,6 +190,7 @@ export function applyRefinerySnapshot(
     }
     const queue: RefineryQueue = {
       id: makeId("QUEUE"),
+      operationId: row.operationId ?? makeId("OP"),
       workOrderNumber,
       method: row.method?.trim() || null,
       location: row.location?.trim() || null,

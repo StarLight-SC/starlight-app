@@ -215,7 +215,7 @@ export function App() {
               observation.materials = observation.materials.map(live => {
                 const configured = stagedSetup!.materials.find(item => {
                   const left=item.qualityBreakdown??[{quality:item.quality}];const right=live.qualityBreakdown??[{quality:live.quality}];
-                  return right.some(grade=>grade.quality!=null&&left.some(source=>source.quality===grade.quality));
+                  const normalizeName=(value:string)=>value.normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-zA-Z0-9]/g,"").toLocaleUpperCase();return normalizeName(item.material)===normalizeName(live.material)&&right.some(grade=>grade.quality!=null&&left.some(source=>source.quality===grade.quality));
                 });
                 if (!configured) return live;
 

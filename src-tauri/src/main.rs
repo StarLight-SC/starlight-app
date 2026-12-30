@@ -519,32 +519,50 @@ fn refinery_context_detected(text: &str) -> bool {
 fn capture_refinery_probe(_config: &RefineryOcrConfig) -> Result<String, String> {
     use windows::Media::Ocr::OcrEngine;
     use windows_capture::settings::{ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings, MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings};
+
     let window = find_star_citizen_window()?;
     let output = Arc::new(Mutex::new(OcrCaptureBuffer::default()));
     let settings = Settings::new(window, CursorCaptureSettings::WithoutCursor, DrawBorderSettings::WithoutBorder, SecondaryWindowSettings::Exclude, MinimumUpdateIntervalSettings::Default, DirtyRegionSettings::Default, ColorFormat::Rgba8, Arc::clone(&output));
     use windows_capture::capture::GraphicsCaptureApiHandler;
-    let control = OcrWindowCapture::start_free_threaded(settings).map_err(|error| format!("No se pudo iniciar la detección de refinería: {error}"))?;
-    let deadline = Instant::now() + Duration::from_millis(900);
-    let frame = loop {
-        let mut state = output.lock().map_err(|_| "No se pudo leer el fotograma de detección")?;
-        if !state.frames.is_empty() || Instant::now() >= deadline {
-            let frame = state.frames.first().cloned();
+    let control = OcrWindowCapture::start_free_threaded(settings)
+        .map_err(|error| format!("No se pudo iniciar la detección de refinería: {error}"))?;
+
+    // Use several full-resolution frames. The previous probe reduced the
+    // 4K game window to 1280x720 and inspected only its first frame, which
+    // could lose the small refinery headings that detailed OCR can read.
+    let deadline = Instant::now() + Duration::from_millis(1100);
+    let frames = loop {
+        let mut state = output.lock().map_err(|_| "No se pudieron leer los fotogramas de detección")?;
+        if state.frames.len() >= 3 || Instant::now() >= deadline {
+            let frames = std::mem::take(&mut state.frames);
             drop(state);
-            break frame;
+            break frames;
         }
         drop(state);
-        thread::sleep(Duration::from_millis(15));
+        thread::sleep(Duration::from_millis(20));
     };
     let _ = control.stop();
-    let (width, height, pixels) = frame.ok_or_else(|| "Star Citizen no entregó un fotograma para detectar la interfaz.".to_string())?;
-    let rgba = image::RgbaImage::from_raw(width, height, pixels).ok_or_else(|| "El fotograma de detección tiene dimensiones no válidas.".to_string())?;
-    let small = image::DynamicImage::ImageRgba8(rgba).thumbnail(1280, 720).grayscale().adjust_contrast(18.0);
-    let engine = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|error| format!("No se pudo iniciar Windows OCR: {error}"))?;
-    // The probe must inspect the whole live game window. Using the
-    // setup-screen crop here would miss the confirmed queue screen because
-    // its layout is different.
-    let rows = recognize_refinery_image_rows(&small, &engine)?;
-    Ok(rows.into_iter().map(|(_, _, text)| text).collect::<Vec<_>>().join("\n"))
+    if frames.is_empty() {
+        return Err("Star Citizen no entregó un fotograma para detectar la interfaz.".into());
+    }
+
+    let engine = OcrEngine::TryCreateFromUserProfileLanguages()
+        .map_err(|error| format!("No se pudo iniciar Windows OCR: {error}"))?;
+    let mut recognized_frames: Vec<Vec<(f32, f32, String)>> = Vec::new();
+    for (width, height, pixels) in frames {
+        let Some(rgba) = image::RgbaImage::from_raw(width, height, pixels) else { continue; };
+        let original = image::DynamicImage::ImageRgba8(rgba);
+        match recognize_refinery_image_rows(&original, &engine) {
+            Ok(rows) if !rows.is_empty() => recognized_frames.push(rows),
+            _ => {}
+        }
+    }
+
+    if recognized_frames.is_empty() {
+        return Err("Windows OCR no pudo leer los fotogramas de detección.".into());
+    }
+
+    Ok(merge_refinery_ocr_frames(&recognized_frames))
 }
 
 #[cfg(not(target_os = "windows"))]

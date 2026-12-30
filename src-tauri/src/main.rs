@@ -790,6 +790,19 @@ fn test_refinery_ocr(config: RefineryOcrConfig) -> Result<RefineryOcrCapture, St
     capture_refinery_ocr(&config)
 }
 
+#[tauri::command]
+fn capture_refinery_ocr_now(
+    config: RefineryOcrConfig,
+    app: AppHandle,
+) -> Result<RefineryOcrCapture, String> {
+    let capture = capture_refinery_ocr(&config)?;
+    app.emit("refinery-ocr-capture", &capture)
+        .map_err(|error| format!("La captura se realizó, pero no se pudo mostrar en Ajustes: {error}"))?;
+    app.emit("refinery-ocr-text", capture.text.clone())
+        .map_err(|error| format!("El OCR terminó, pero no se pudo iniciar la validación: {error}"))?;
+    Ok(capture)
+}
+
 #[cfg(target_os = "windows")]
 #[tauri::command]
 fn recognize_refinery_image_file(path: String, regions: Vec<RefineryOcrRegion>) -> Result<String, String> {
@@ -1619,6 +1632,7 @@ fn main() {
             load_ocr_reference_image,
             get_star_citizen_status,
             test_refinery_ocr,
+            capture_refinery_ocr_now,
             recognize_refinery_image_file,
             save_refinery_ocr_config,
             get_monitor_status,

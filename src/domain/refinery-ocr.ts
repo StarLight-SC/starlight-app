@@ -119,9 +119,9 @@ function extractLocation(lines: string[]) {
   return match?.[1]?.replace(/\s+/g, " ").trim() ?? null;
 }
 function extractSelectedShip(lines: string[]) {
-  const start = lines.findIndex(line => /SELECCI[ÓO]N\s+DE\s+MATERIALES|MATERIAL\s+SELECTION/i.test(line));
+  const start = lines.findIndex(line => /SELECCI[ÓO]N\s+DE\s+MATERIALES|MATERIAL\s+SELECTION|SELECTION\s+OF\s+MATERIALS/i.test(line));
   if (start < 0) return null;
-  const end = lines.findIndex((line, index) => index > start && /SELECCI[ÓO]N\s+DE\s+PROCESAMIENTO|PROCESSING\s+SELECTION|MATERIALES?\s+SELECCIONADOS/i.test(line));
+  const end = lines.findIndex((line, index) => index > start && /SELECCI[ÓO]N\s+DE\s+PROCESAMIENTO|PROCESSING\s+SELECTION|MATERIALES?\s+SELECCIONADOS|SELECTED\s+MATERIALS/i.test(line));
   const section = lines.slice(start, end > start ? end : Math.min(lines.length, start + 5));
   const shipLine = section.find(line => /\b(?:MISC\s+)?PROSPECTOR\b/i.test(line));
   return shipLine?.match(/\b(?:MISC\s+)?PROSPECTOR\b/i)?.[0]?.replace(/\s+/g, " ") ?? null;
@@ -212,9 +212,9 @@ function extractTimerAcrossLines(lines: string[]): string | null {
 function parseFragmentedSetupMaterials(text: string): RefineryMaterialLine[] {
   const lines = normalizedOcrLines(text);
   const joined = lines.join(" ").replace(/\s+/g, " ");
-  const start = joined.search(/MATERIALES?\s+SELECCIONADOS?(?=\s|CALIDAD|QUANTITY|QUANT)|SELECTED\s+MATERIALS|MATERIALS?\s+SELECTED/i);
+  const start = joined.search(/MATERIALES?\s+SELECCIONADOS?(?=\s|CALIDAD|ALIDAD|QUALITY|QUANTITY|CANTIDA|QUANT)|SELECTED\s+MATERIALS|MATERIALS?\s+SELECTED/i);
   if (start < 0) return parseSelectedMaterials(lines);
-  const body = joined.slice(start).replace(/^MATERIALES?\s+SELECCIONADOS?(?:\s*CALIDAD|\s+)?/i, "").replace(/^SELECTED\s+MATERIALS|^MATERIALS?\s+SELECTED/i, "");
+  const body = joined.slice(start).replace(/^MATERIALES?\s+SELECCIONADOS?(?:\s*(?:CALIDAD|ALIDAD|QUALITY|QUANTITY|CANTIDA)|\s+)?/i, "").replace(/^SELECTED\s+MATERIALS|^MATERIALS?\s+SELECTED/i, "");
   const anchors = [
     { re: /(?:CORUNDUM|UND(?:UM|IJM|IM))(?:\s*\([^)]*\))?/gi, name: "CORUNDUM" },
     { re: /(?:ALUMINIO|ALUMINUM|LIMINIO)(?:\s*\([^)]*\))?/gi, name: "ALUMINIO" },

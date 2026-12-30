@@ -158,7 +158,7 @@ function extractRefineryTotalPrice(lines: string[]): number | null {
   const label = /P(?:RE|RR)CIO\s+TOTAL|TOTAL\s+PRICE/i.exec(joined);
   if (!label) return null;
   const amountText = joined.slice(label.index + label[0].length)
-    .match(/(?:^|\\s)(\\d{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{2})|\\d+(?:[.,]\\d{1,2})?)(?=\\s|$)/)?.[1];
+    .match(/(?:^|\s)(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{2})|\d+(?:[.,]\d{1,2})?)(?=\s|$)/)?.[1];
   if (!amountText) return null;
   const normalized = amountText.includes(",") && amountText.includes(".")
     ? amountText.replace(/\\./g, "").replace(",", ".")

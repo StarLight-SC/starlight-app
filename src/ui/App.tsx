@@ -189,95 +189,133 @@ export function App() {
         unlisten.push(await listen<string>("refinery-ocr-text", ({ payload }) => {
           if (!active) return;
 
-          // El texto OCR solo se usa durante este callback. Nunca se incorpora
-          // al registro persistente de la actividad.
+          // Cada cotización válida se conserva en una bandeja temporal.
+          // Las capturas repetidas de la misma pantalla se deduplican; una nueva
+          // cotización distinta nunca sobrescribe las anteriores.
           const setup = parseRefinerySetupSnapshot(payload);
+          const snapshotsKey = "starlight.refinerySetupSnapshots";
           if (setup) {
-            localStorage.setItem("starlight.refinerySetupSnapshot", JSON.stringify(setup));
+            const complete = Boolean(
+              setup.location?.trim() &&
+              setup.selectedShip?.trim() &&
+              setup.method?.trim() &&
+              setup.totalCostUec !== null &&
+              Number.isFinite(setup.totalCostUec) &&
+              setup.materials.length > 0 &&
+              setup.materials.every(item => item.material.trim() && (item.qualityBreakdown?.length
+                ? item.qualityBreakdown.every(grade => grade.quality != null && grade.quantityCscu != null)
+                : item.quality != null && item.quantityCscu != null))
+            );
+            if (!complete) {
+              setRefineryOcrStatus("ERROR: cotización detectada, pero faltan datos obligatorios. No se ha guardado el snapshot.");
+              return;
+            }
+            let snapshots: ReturnType<typeof parseRefinerySetupSnapshot>[] = [];
+            try {
+              const stored = JSON.parse(localStorage.getItem(snapshotsKey) ?? "[]");
+              if (Array.isArray(stored)) snapshots = stored.filter((item): item is NonNullable<typeof item> => Boolean(item && typeof item === "object"));
+            } catch { snapshots = []; }
+            const signature = (item: NonNullable<typeof setup>) => JSON.stringify({
+              location: item.location, selectedShip: item.selectedShip, method: item.method,
+              totalCostUec: item.totalCostUec,
+              materials: item.materials.map(material => ({
+                material: material.material,
+                grades: material.qualityBreakdown ?? [{ quality: material.quality, quantityCscu: material.quantityCscu }]
+              }))
+            });
+            if (!snapshots.some(item => item && signature(item) === signature(setup))) {
+              snapshots.push(setup);
+              // Retain a bounded history so periodic OCR cannot overwrite the
+              // quote needed by a later confirmed queue.
+              snapshots = snapshots.slice(-20);
+              localStorage.setItem(snapshotsKey, JSON.stringify(snapshots));
+            }
+            setRefineryOcrStatus(`Cotización guardada temporalmente · ${snapshots.length} snapshot(s) pendientes de confirmar.`);
             return;
           }
 
           const observation = parseRefineryOcrText(payload);
           if (!observation) return;
 
+          const existingQueue = refineryActivityRef.current?.queues.some(queue =>
+            queue.workOrderNumber === observation.workOrderNumber
+          ) === true;
           let stagedSetup: ReturnType<typeof parseRefinerySetupSnapshot> = null;
+          let snapshots: NonNullable<ReturnType<typeof parseRefinerySetupSnapshot>>[] = [];
           try {
-            stagedSetup = JSON.parse(localStorage.getItem("starlight.refinerySetupSnapshot") ?? "null") as ReturnType<typeof parseRefinerySetupSnapshot>;
-          } catch {
-            // Un snapshot dañado no debe impedir registrar una orden legible.
+            const stored = JSON.parse(localStorage.getItem(snapshotsKey) ?? "[]");
+            if (Array.isArray(stored)) snapshots = stored.filter((item): item is NonNullable<typeof item> => Boolean(item && typeof item === "object"));
+          } catch { snapshots = []; }
+
+          const normalizeName = (value: string) => value.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").toLocaleUpperCase();
+          const normalizeLocation = (value: string) => value.normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-zA-Z0-9]/g, "").toLocaleUpperCase();
+          const compatible = (candidate: NonNullable<ReturnType<typeof parseRefinerySetupSnapshot>>) => {
+            if (!candidate.location || !candidate.selectedShip || !candidate.method || candidate.totalCostUec == null || !candidate.materials.length) return false;
+            if (observation.location && normalizeLocation(candidate.location) !== normalizeLocation(observation.location)) return false;
+            return observation.materials.every(live => {
+              const configured = candidate.materials.find(item => normalizeName(item.material) === normalizeName(live.material));
+              if (!configured) return false;
+              const configuredGrades = configured.qualityBreakdown ?? [{ quality: configured.quality }];
+              const liveGrades = live.qualityBreakdown ?? [{ quality: live.quality }];
+              return liveGrades.every(grade => grade.quality != null && configuredGrades.some(source => source.quality === grade.quality));
+            });
+          };
+          if (!existingQueue) {
+            stagedSetup = [...snapshots].reverse().find(compatible) ?? null;
+            if (!stagedSetup) {
+              setRefineryOcrStatus("ERROR: no se ha podido generar la actividad. No existe una cotización temporal válida que coincida con esta cola (ubicación, materiales y calidades). Actividad no creada.");
+              return;
+            }
           }
 
           let usedSetup = false;
           if (stagedSetup) {
-            const sameLocation = !stagedSetup.location || !observation.location
-              || stagedSetup.location.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase()
-                === observation.location.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
-            if (sameLocation) {
-              observation.method = stagedSetup.method ?? observation.method;
-              observation.selectedShip = stagedSetup.selectedShip ?? observation.selectedShip;
-              observation.totalCostUec = stagedSetup.totalCostUec ?? observation.totalCostUec;
-              observation.materials = observation.materials.map(live => {
-                const configured = stagedSetup!.materials.find(item => {
-                  const left=item.qualityBreakdown??[{quality:item.quality}];const right=live.qualityBreakdown??[{quality:live.quality}];
-                  const normalizeName=(value:string)=>value.normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]/g,"").toLocaleUpperCase();return normalizeName(item.material)===normalizeName(live.material)&&right.some(grade=>grade.quality!=null&&left.some(source=>source.quality===grade.quality));
-                });
-                if (!configured) return live;
-
-                const configuredGrades = configured.qualityBreakdown ?? [{
-                  quality: configured.quality,
-                  quantityCscu: configured.quantityCscu,
-                  quantityScu: configured.quantityScu,
-                  yieldScu: configured.yieldScu,
-                  toDo: null,
-                  done: null,
-                  yieldCscu: configured.yieldCscu
-                }];
-                const liveGrades = live.qualityBreakdown ?? [{
-                  quality: live.quality,
-                  quantityCscu: live.quantityCscu,
-                  quantityScu: live.quantityScu,
-                  yieldScu: live.yieldScu,
-                  toDo: live.toDo,
-                  done: live.done,
-                  yieldCscu: live.yieldCscu,
-                  toDoCscu: live.toDoCscu,
-                  doneCscu: live.doneCscu
-                }];
-                const mergedGrades = liveGrades.map(grade => {
-                  const source = configuredGrades.find(item => item.quality === grade.quality);
-                  return source ? {
-                    ...grade,
-                    quantityCscu: source.quantityCscu ?? null,
-                    quantityScu: source.quantityScu ?? null
-                  } : grade;
-                });
-                const totalQuantityCscu = mergedGrades.reduce((sum, item) => sum + (item.quantityCscu ?? 0), 0);
-                return {
-                  ...live,
-                  quantityCscu: totalQuantityCscu || null,
-                  quantityScu: totalQuantityCscu ? Math.round(totalQuantityCscu / 10 * 100) / 100 : null,
-                  qualityBreakdown: mergedGrades
-                };
+            observation.method = stagedSetup.method ?? observation.method;
+            observation.selectedShip = stagedSetup.selectedShip ?? observation.selectedShip;
+            observation.totalCostUec = stagedSetup.totalCostUec ?? observation.totalCostUec;
+            observation.materials = observation.materials.map(live => {
+              const configured = stagedSetup!.materials.find(item => normalizeName(item.material) === normalizeName(live.material));
+              if (!configured) return live;
+              const configuredGrades = configured.qualityBreakdown ?? [{
+                quality: configured.quality, quantityCscu: configured.quantityCscu, quantityScu: configured.quantityScu,
+                yieldScu: configured.yieldScu, toDo: null, done: null, yieldCscu: configured.yieldCscu
+              }];
+              const liveGrades = live.qualityBreakdown ?? [{
+                quality: live.quality, quantityCscu: live.quantityCscu, quantityScu: live.quantityScu,
+                yieldScu: live.yieldScu, toDo: live.toDo, done: live.done, yieldCscu: live.yieldCscu
+              }];
+              const mergedGrades = liveGrades.map(grade => {
+                const source = configuredGrades.find(item => item.quality === grade.quality);
+                return source ? { ...grade, quantityCscu: source.quantityCscu ?? null, quantityScu: source.quantityScu ?? null } : grade;
               });
-              usedSetup = true;
-            }
+              const totalQuantityCscu = mergedGrades.reduce((sum, item) => sum + (item.quantityCscu ?? 0), 0);
+              return {
+                ...live,
+                quantityCscu: totalQuantityCscu || null,
+                quantityScu: totalQuantityCscu ? Math.round(totalQuantityCscu / 10 * 100) / 100 : null,
+                qualityBreakdown: mergedGrades
+              };
+            });
+            usedSetup = true;
           }
 
-          // Solo confirmamos el consumo del snapshot cuando applyRefinerySnapshot
-          // devuelve una actividad que contiene la orden detectada.
           const structuredObservation = { ...observation };
           const nextActivity = applyRefinerySnapshot(refineryActivityRef.current, [structuredObservation]);
-          const orderCreated = nextActivity?.queues.some(queue =>
-            queue.workOrderNumber === observation.workOrderNumber
-          ) === true;
-          if (!nextActivity || !orderCreated) return;
+          const orderCreated = nextActivity?.queues.some(queue => queue.workOrderNumber === observation.workOrderNumber) === true;
+          if (!nextActivity || !orderCreated) {
+            setRefineryOcrStatus("ERROR: la cola se ha detectado, pero no se ha podido crear o actualizar la actividad.");
+            return;
+          }
 
           refineryActivityRef.current = nextActivity;
           setRefineryActivity(nextActivity);
-          if (usedSetup) localStorage.removeItem("starlight.refinerySetupSnapshot");
+          if (usedSetup && stagedSetup) {
+            // Consume only the exact snapshot matched to this Work Order.
+            const remaining = snapshots.filter(item => item !== stagedSetup);
+            localStorage.setItem(snapshotsKey, JSON.stringify(remaining));
+            setRefineryOcrStatus(`Actividad de refinería creada · orden ${observation.workOrderNumber}. Snapshot asociado y archivado.`);
+          }
 
-          // Una vez volcados los campos estructurados, descartamos la captura
-          // y la transcripción temporal. La actividad ya queda persistida aparte.
           setRefineryOcrCapture(null);
           setRefineryOcrPreview("");
         }));

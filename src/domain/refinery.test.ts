@@ -59,6 +59,7 @@ describe("refinery OCR work-order lifecycle", () => {
     const operationId = "REF-OP-QUOTE-001";
     const quoteMatchedQueue = applyRefinerySnapshot(null, [row({ operationId })], "2026-12-28T10:00:00.000Z")!;
     const activityId = quoteMatchedQueue.id;
+    expect(activityId).toBe(operationId);
     const updated = applyRefinerySnapshot(quoteMatchedQueue, [row({
       operationId, timerText: "52m 10s",
       materials: [{ ...materials[0], yieldScu: 61 }]

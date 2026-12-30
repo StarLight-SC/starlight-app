@@ -5,6 +5,7 @@ use serde::Serialize;
 use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::{connect_async, tungstenite::{client::IntoClientRequest, http::header::AUTHORIZATION, http::HeaderValue, Message}};
 use std::{
+    fs::File,
     io::{BufRead, BufReader, Seek, SeekFrom},
     path::PathBuf,
     sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex},

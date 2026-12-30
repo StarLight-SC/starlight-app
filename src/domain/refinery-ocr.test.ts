@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRefineryOcrText, reconcileRefineryOcr } from "./refinery-ocr";
+import { parseRefineryOcrText, parseRefinerySetupSnapshot, reconcileRefineryOcr } from "./refinery-ocr";
 import { applyRefinerySnapshot } from "./refinery";
 
 describe("refinery OCR parser", () => {
@@ -174,3 +174,42 @@ describe("refinery OCR parser", () => {
     expect(result?.observation.totalCostUec).toBe(158);
   });
 
+
+describe("bilingual refinery OCR phases", () => {
+  it("captures the English quote screen and preserves repeated material rows", () => {
+    const quote = [
+      "REFINERY SYSTEM C47.02", "HUR-L2 STATION FAITHFUL DREAM",
+      "MATERIAL SELECTION", "MISC Prospector",
+      "PROCESSING SELECTION, YIELD AND COSTS", "Ferron Exchange",
+      "MATERIALS SELECTED QUALITY QUANTITY PRODUCE REFINE",
+      "TARANITE (C.) [FBR] 310 782 --", "TARANITE (C.) [FBR] 525 71 --",
+      "INERT MATERIAL 0 99 0", "HEPHAESTANITE (C.) [FBR] 330 368 --",
+      "TOTAL PRICE 158.00 UEC"
+    ].join("\\n");
+    const result = parseRefinerySetupSnapshot(quote);
+    expect(result).not.toBeNull();
+    expect(result).toMatchObject({
+      location: "HUR-L2 STATION FAITHFUL DREAM",
+      selectedShip: "MISC Prospector",
+      method: "Ferron Exchange",
+      totalCostUec: 158
+    });
+    expect(result?.materials.map(item => item.material)).toEqual(["TARANITE", "HEPHAESTANITE"]);
+    expect(result?.materials[0].qualityBreakdown?.map(row => row.quality)).toEqual([310, 525]);
+    expect(result?.materials[0].quantityCscu).toBe(853);
+    expect(result?.materials[1].quantityCscu).toBe(368);
+  });
+
+  it("accepts English processing labels and queue timer", () => {
+    const queue = [
+      "REFINERY SYSTEM", "HUR-L2 STATION FAITHFUL DREAM",
+      "PROCESSING", "WORK ORDER 1", "PRODUCED MATERIALS QUALITY PRODUCE",
+      "TARANITE [FBR] 310 337", "TARANITE [FBR] 525 32",
+      "HEPHAESTANITE [FBR] 330 164", "TIME REMAINING 1h 1m"
+    ].join("\\n");
+    const result = parseRefineryOcrText(queue);
+    expect(result).not.toBeNull();
+    expect(result?.timerText).toBe("1h 1m");
+    expect(result?.materials.map(item => item.material)).toEqual(["TARANITE", "HEPHAESTANITE"]);
+  });
+});

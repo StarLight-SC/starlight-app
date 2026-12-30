@@ -328,6 +328,28 @@ export function App() {
           }
 
           const structuredObservation = { ...observation };
+          const queueSnapshotsKey = "starlight.refineryQueueSnapshots";
+          let queueSnapshots: Array<{ capturedAt: string; observation: typeof structuredObservation }> = [];
+          try {
+            const stored = JSON.parse(localStorage.getItem(queueSnapshotsKey) ?? "[]");
+            if (Array.isArray(stored)) queueSnapshots = stored.filter(item =>
+              item && typeof item === "object" && item.observation?.workOrderNumber
+            );
+          } catch { queueSnapshots = []; }
+          const queueSignature = JSON.stringify({
+            workOrderNumber: structuredObservation.workOrderNumber,
+            timerText: structuredObservation.timerText,
+            materials: structuredObservation.materials
+          });
+          const alreadyCaptured = queueSnapshots.some(item => JSON.stringify({
+            workOrderNumber: item.observation.workOrderNumber,
+            timerText: item.observation.timerText,
+            materials: item.observation.materials
+          }) === queueSignature);
+          if (!alreadyCaptured) {
+            queueSnapshots.push({ capturedAt: new Date().toISOString(), observation: structuredObservation });
+            localStorage.setItem(queueSnapshotsKey, JSON.stringify(queueSnapshots.slice(-50)));
+          }
           const nextActivity = applyRefinerySnapshot(refineryActivityRef.current, [structuredObservation]);
           const orderCreated = nextActivity?.queues.some(queue => queue.workOrderNumber === observation.workOrderNumber) === true;
           if (!nextActivity || !orderCreated) {

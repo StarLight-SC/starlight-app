@@ -506,3 +506,56 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 @keyframes startup-logo-breathe{0%,100%{transform:scale(.985);filter:drop-shadow(0 0 14px #e18b3b35)}50%{transform:scale(1.015);filter:drop-shadow(0 0 28px #e18b3b80)}}
 @keyframes startup-progress{0%{transform:translateX(-110%)}100%{transform:translateX(370%)}}
 @media(prefers-reduced-motion:reduce){.startup-intro-grid,.startup-intro-orbit:after,.startup-intro-scanline,.startup-intro-logo,.startup-intro-progress span{animation:none}}
+
+
+/* WEB / APP integrado en la cabecera principal: sin panel flotante */
+.orbital-switch{
+  position:relative;z-index:2;flex:0 0 auto;width:auto;
+  margin:0 8px 0 auto;transform:none;transition:none;
+  pointer-events:auto;isolation:isolate;
+}
+.orbital-switch:hover,.orbital-switch:focus-within,.orbital-switch.is-open{transform:none}
+.orbital-switch-panel{
+  position:relative;display:flex;align-items:center;justify-content:center;gap:0;
+  width:auto;height:38px;min-height:38px;margin:0;padding:3px 5px;
+  overflow:visible;clip-path:none;border:1px solid #5b3b22;border-radius:5px;
+  background:linear-gradient(180deg,#171615,#101113);
+  box-shadow:inset 0 1px 0 rgba(255,176,103,.08),0 2px 8px rgba(0,0,0,.2);
+}
+.orbital-switch-panel:before,.orbital-switch-panel:after{display:none}
+.orbital-rail,.orbital-circuit{display:none}
+.orbital-action{
+  position:relative;z-index:1;flex:0 0 68px;width:68px;max-width:68px;
+  height:28px;min-height:28px;margin:0;padding:0;
+  display:flex;align-items:center;justify-content:center;
+  border:1px solid transparent;border-radius:3px;clip-path:none;
+  background:transparent;color:#a99b8c;
+  font-size:10px;font-weight:800;letter-spacing:1.35px;
+  text-shadow:none;box-shadow:none;
+  transition:background .16s ease,color .16s ease,border-color .16s ease;
+}
+.orbital-action:after{display:none}
+.orbital-action-label{display:block;width:100%;text-align:center;line-height:1;transform:none}
+.orbital-action:hover,.orbital-action:focus-visible{
+  color:#f0b36a;background:#211a13;border-color:#6b4828;filter:none;transform:none;
+}
+.orbital-action.is-current{
+  color:#f0a04c;border-color:#79502b;
+  background:linear-gradient(180deg,#2a1c11,#1a1510);
+  box-shadow:inset 0 0 10px rgba(237,135,48,.08);
+}
+.orbital-divider{
+  flex:0 0 1px;width:1px;height:20px;margin:0 2px;
+  background:linear-gradient(180deg,transparent,#80532d,transparent);box-shadow:none;
+}
+.orbital-divider:after{display:none}
+.orbital-reveal{display:none}
+@media(max-width:1180px){
+  .orbital-switch{order:2;margin:0 0 0 auto}
+  .main-nav{order:3}
+}
+@media(max-width:760px){
+  .orbital-switch{order:2;margin-left:auto}
+  .orbital-switch-panel{height:34px;min-height:34px;padding:2px 3px}
+  .orbital-action{flex-basis:54px;width:54px;max-width:54px;height:26px;min-height:26px;font-size:9px}
+}

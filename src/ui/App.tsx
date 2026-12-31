@@ -65,10 +65,10 @@ export function App() {
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(events)); }, [events]);
 
   useEffect(() => {
-    // Mantener la intro completamente visible durante 7 segundos desde el montaje.
+    // Mantener la intro completamente visible durante 6 segundos desde el montaje.
     // Después iniciar el desvanecimiento y desmontarla al terminar la transición.
-    const closeTimer = window.setTimeout(() => setStartupClosing(true), 7000);
-    const unmountTimer = window.setTimeout(() => setStartupVisible(false), 8000);
+    const closeTimer = window.setTimeout(() => setStartupClosing(true), 6000);
+    const unmountTimer = window.setTimeout(() => setStartupVisible(false), 7000);
     return () => {
       window.clearTimeout(closeTimer);
       window.clearTimeout(unmountTimer);

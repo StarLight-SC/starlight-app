@@ -64,10 +64,11 @@ export function App() {
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(events)); }, [events]);
 
   useEffect(() => {
-    if (!startupReady) return;
-    const timer = window.setTimeout(() => setStartupVisible(false), 7500);
+    // La intro tiene una duración mínima fija desde el primer render,
+    // independiente del tiempo que tarde la inicialización local.
+    const timer = window.setTimeout(() => setStartupVisible(false), 15000);
     return () => window.clearTimeout(timer);
-  }, [startupReady]);
+  }, []);
   useEffect(() => { localStorage.setItem(IMPORTED_EVENTS_KEY, JSON.stringify(importedEventIds)); }, [importedEventIds]);
   useEffect(() => {
     if (!importFeedback) return;

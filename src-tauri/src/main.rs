@@ -763,32 +763,6 @@ async fn unlink_companion_device() -> Result<(), String> {
 }
 
 
-#[tauri::command]
-fn open_starlight_web_window(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("starlight-web") {
-        window.show().map_err(|error| error.to_string())?;
-        window.set_focus().map_err(|error| error.to_string())?;
-        return Ok(());
-    }
-
-    tauri::WebviewWindowBuilder::new(
-        &app,
-        "starlight-web",
-        tauri::WebviewUrl::External(
-            "https://starlight-corporation-test-d1.eddiekasatka.workers.dev"
-                .parse()
-                .expect("La URL de Starlight Corporation debe ser válida"),
-        ),
-    )
-    .title("Starlight Corporation")
-    .inner_size(1440.0, 920.0)
-    .min_inner_size(1024.0, 700.0)
-    .center()
-    .build()
-    .map_err(|error| format!("No se pudo abrir la integración web: {error}"))?;
-
-    Ok(())
-}
 
 fn main() {
     tauri::Builder::default()

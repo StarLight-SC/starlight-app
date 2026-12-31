@@ -390,8 +390,8 @@ export function App() {
 
   async function openStarlightWeb() {
     setNavExpanded(false);
-    try { await openUrl(STARLIGHT_WEB_URL); }
-    catch (reason) { setError(`No se pudo abrir Starlight Corporation: ${String(reason)}`); }
+    try { await invoke("open_starlight_web_window"); }
+    catch (reason) { setError(`No se pudo abrir la integración de Starlight Corporation: ${String(reason)}`); }
   }
 
   function openCompanionApp() {

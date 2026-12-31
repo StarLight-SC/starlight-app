@@ -773,7 +773,7 @@ fn open_starlight_web_window(app: AppHandle) -> Result<(), String> {
 
     let url = "https://starlight-corporation-test-d1.eddiekasatka.workers.dev"
         .parse()
-        .map_err(|error: tauri::http::url::ParseError| error.to_string())?;
+        .map_err(|error| error.to_string())?;
 
     tauri::WebviewWindowBuilder::new(
         &app,

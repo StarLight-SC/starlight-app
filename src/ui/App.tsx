@@ -507,7 +507,7 @@ export function App() {
       <div className="startup-intro-scanline" aria-hidden="true" />
       <div className="startup-intro-content">
         <span className="startup-intro-kicker">CORPORATE SYSTEMS · INITIALIZATION</span>
-        <img className="startup-intro-logo" src="/brand/star-light-corporation.webp" alt="Starlight Corporation" />
+        <img className="startup-intro-logo" src="/brand/starlight-startup-shield.png" alt="Starlight Corporation" />
         <div className="startup-intro-progress"><span /></div>
         <span className="startup-intro-status">{startupReady ? "SISTEMA OPERATIVO" : "INICIALIZANDO SISTEMAS"}</span>
       </div>

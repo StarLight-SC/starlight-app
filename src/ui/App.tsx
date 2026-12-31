@@ -22,6 +22,7 @@ export function App() {
   const [section, setSection] = useState<Section>("dashboard");
   const [startupReady, setStartupReady] = useState(false);
   const [startupVisible, setStartupVisible] = useState(true);
+  const [startupClosing, setStartupClosing] = useState(false);
   const [navExpanded, setNavExpanded] = useState(false);
   const [logPath, setLogPath] = useState(DEFAULT_LOG_PATH);
   const [watching, setWatching] = useState(false);
@@ -64,10 +65,14 @@ export function App() {
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(events)); }, [events]);
 
   useEffect(() => {
-    // La intro tiene una duración mínima fija desde el primer render,
-    // independiente del tiempo que tarde la inicialización local.
-    const timer = window.setTimeout(() => setStartupVisible(false), 15000);
-    return () => window.clearTimeout(timer);
+    // Mantener la intro completamente visible durante 8 segundos desde el montaje.
+    // Después iniciar el desvanecimiento y desmontarla al terminar la transición.
+    const closeTimer = window.setTimeout(() => setStartupClosing(true), 8000);
+    const unmountTimer = window.setTimeout(() => setStartupVisible(false), 9000);
+    return () => {
+      window.clearTimeout(closeTimer);
+      window.clearTimeout(unmountTimer);
+    };
   }, []);
   useEffect(() => { localStorage.setItem(IMPORTED_EVENTS_KEY, JSON.stringify(importedEventIds)); }, [importedEventIds]);
   useEffect(() => {
@@ -495,7 +500,7 @@ export function App() {
       </section>
       <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.17 <span>·</span> PROCESAMIENTO LOCAL</footer>
     </>}
-    {startupVisible && <div className={`startup-intro ${startupReady ? "is-ready" : ""}`} role="status" aria-label="Iniciando Starlight Corporation">
+    {startupVisible && <div className={`startup-intro ${startupClosing ? "is-ready" : ""}`} role="status" aria-label="Iniciando Starlight Corporation">
       <div className="startup-intro-grid" aria-hidden="true" />
       <div className="startup-intro-orbit startup-intro-orbit-one" aria-hidden="true" />
       <div className="startup-intro-orbit startup-intro-orbit-two" aria-hidden="true" />

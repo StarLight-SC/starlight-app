@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { parseCommerceLine, ACTIVITY_CATEGORIES, type ActivityCategory, type CommerceEvent } from "../domain/commerce";
 import { UpdateNotice } from "./UpdateNotice";
 
@@ -11,6 +12,7 @@ type MonitorStatus = { running: boolean; watching: boolean; path: string };
 type GameMetadata = { gameVersion?: string | null; game_version?: string | null; username?: string | null };
 type Section = "dashboard" | ActivityCategory | "ajustes";
 type TrackedCommerceEvent = CommerceEvent & { capturedAt?: number; verified?: boolean };
+const STARLIGHT_WEB_URL = "https://starlight-corporation-test-d1.eddiekasatka.workers.dev";
 const DEFAULT_LOG_PATH = "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE\\Game.log";
 const HISTORY_KEY = "starlight.commerceHistory";
 const IMPORTED_EVENTS_KEY = "starlight.importedCommerceEvents";
@@ -18,6 +20,7 @@ const CATEGORIES = ACTIVITY_CATEGORIES.filter(item => item.value !== "sin_clasif
 
 export function App() {
   const [section, setSection] = useState<Section>("dashboard");
+  const [navExpanded, setNavExpanded] = useState(false);
   const [logPath, setLogPath] = useState(DEFAULT_LOG_PATH);
   const [watching, setWatching] = useState(false);
   const [monitorMessage, setMonitorMessage] = useState("");
@@ -367,6 +370,17 @@ export function App() {
       setTelemetryPassphrase("");
       setTelemetryMessage("Esperando conexión con Star Citizen…");
     } catch (reason) { setError(String(reason)); }
+  }
+
+  async function openStarlightWeb() {
+    setNavExpanded(false);
+    try { await openUrl(STARLIGHT_WEB_URL); }
+    catch (reason) { setError(`No se pudo abrir Starlight Corporation: ${String(reason)}`); }
+  }
+
+  function openCompanionApp() {
+    setSection("dashboard");
+    setNavExpanded(false);
   }
 
   const navItems: { value: Section; label: string }[] = [

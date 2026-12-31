@@ -794,13 +794,17 @@ fn main() {
         .setup(|app| {
             let main_window = app.get_window("main")
                 .ok_or("No se encontró la ventana principal")?;
+            let scale = main_window.scale_factor()?;
+            let initial_size = main_window.inner_size()?;
+            let initial_width = initial_size.width as f64 / scale;
+            let initial_height = (initial_size.height as f64 / scale - 91.0).max(100.0);
             let webview = main_window.add_child(
                 WebviewBuilder::new(
                     "starlight-web",
                     WebviewUrl::External("https://starlight-corporation-test-d1.eddiekasatka.workers.dev/".parse().expect("URL de Starlight Corporation válida")),
                 ),
                 LogicalPosition::new(0.0, 91.0),
-                tauri::LogicalSize::new(1280.0, 769.0),
+                tauri::LogicalSize::new(initial_width, initial_height),
             )?;
             webview.hide()?;
             let child = webview.clone();

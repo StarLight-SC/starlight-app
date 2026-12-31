@@ -387,15 +387,25 @@ export function App() {
     } catch (reason) { setError(String(reason)); }
   }
 
-  function openStarlightWeb() {
-    setWebActive(true);
+  async function openStarlightWeb() {
     setNavExpanded(false);
+    try {
+      await invoke("show_starlight_web");
+      setWebActive(true);
+    } catch (reason) {
+      setError("No se pudo abrir Starlight Corporation: " + String(reason));
+    }
   }
 
-  function openCompanionApp() {
-    setWebActive(false);
-    setSection("dashboard");
-    setNavExpanded(false);
+  async function openCompanionApp() {
+    try {
+      await invoke("hide_starlight_web");
+      setWebActive(false);
+      setSection("dashboard");
+      setNavExpanded(false);
+    } catch (reason) {
+      setError("No se pudo volver a Starlight App: " + String(reason));
+    }
   }
 
   const navItems: { value: Section; label: string }[] = [
@@ -411,9 +421,6 @@ export function App() {
         <button type="button" className={`orbital-action orbital-app${!webActive ? " is-current" : ""}`} onClick={openCompanionApp} aria-current={!webActive ? "page" : undefined}><span className="orbital-action-label">APP</span></button>
       </div>
       <button type="button" className="orbital-reveal" aria-label={navExpanded ? "Ocultar selector WEB y APP" : "Mostrar selector WEB y APP"} aria-expanded={navExpanded} onClick={() => setNavExpanded(value => !value)}><span /><span /><span /></button>
-    </div>
-    <div className="embedded-web-view" aria-label="Starlight Corporation Web" aria-hidden={!webActive}>
-      {webActive && <iframe title="Starlight Corporation" src="https://starlight-corporation-test-d1.eddiekasatka.workers.dev/" allow="clipboard-read; clipboard-write" />}
     </div>
     <header className="topbar">
       <img className="brand-logo" src="/brand/star-light-corporation.webp" alt="Emblema de Star Light Corporation" />

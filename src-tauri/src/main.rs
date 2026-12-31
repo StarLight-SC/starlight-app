@@ -792,7 +792,7 @@ fn main() {
             path: Arc::new(Mutex::new(PathBuf::from(DEFAULT_LOG_PATH))),
         })
         .setup(|app| {
-            let main_window = app.get_webview_window("main")
+            let main_window = app.get_window("main")
                 .ok_or("No se encontró la ventana principal")?;
             let webview = main_window.add_child(
                 WebviewBuilder::new(

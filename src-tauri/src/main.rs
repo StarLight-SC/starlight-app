@@ -812,8 +812,7 @@ fn main() {
             get_companion_pending_imports,
             complete_companion_import_session,
             reject_companion_import_session,
-            unlink_companion_device,
-            open_starlight_web_window
+            unlink_companion_device
         ])
         .run(tauri::generate_context!())
         .expect("error while running Starlight Companion");

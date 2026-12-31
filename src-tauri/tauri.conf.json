@@ -13,10 +13,10 @@
     "windows": [
       {
         "title": "Starlight Corporation App",
-        "width": 1280,
-        "height": 860,
-        "minWidth": 900,
-        "minHeight": 650,
+        "width": 1440,
+        "height": 960,
+        "minWidth": 1000,
+        "minHeight": 700,
         "resizable": true,
         "center": true
       }

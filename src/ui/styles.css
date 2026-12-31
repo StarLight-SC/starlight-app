@@ -496,7 +496,7 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .startup-intro-scanline{position:absolute;left:0;right:0;top:-15%;height:2px;background:linear-gradient(90deg,transparent,#e99843aa,transparent);box-shadow:0 0 24px 5px #e9984340;animation:startup-scan 5s ease-in-out infinite}
 .startup-intro-content{position:relative;z-index:2;display:flex;align-items:center;flex-direction:column;gap:25px;width:min(78vw,540px);text-align:center}
 .startup-intro-kicker{font-size:10px;letter-spacing:4px;color:#d9944d;font-weight:700}
-.startup-intro-logo{display:block;width:min(52vw,310px);max-height:230px;object-fit:contain;filter:drop-shadow(0 0 22px #e18b3b55);animation:startup-logo-breathe 3.8s ease-in-out infinite}
+.startup-intro-logo{display:block;width:min(38vw,190px);max-height:190px;object-fit:contain;filter:drop-shadow(0 0 22px #e18b3b55);animation:startup-logo-breathe 3.8s ease-in-out infinite}
 .startup-intro-progress{width:min(48vw,280px);height:2px;background:#614329;overflow:hidden;box-shadow:0 0 12px #d9873330}
 .startup-intro-progress span{display:block;width:38%;height:100%;background:linear-gradient(90deg,transparent,#f4a64d,transparent);box-shadow:0 0 12px #f4a64d;animation:startup-progress 2s ease-in-out infinite}
 .startup-intro-status{font:600 10px ui-monospace,monospace;letter-spacing:3px;color:#b9a18a}

@@ -3,11 +3,17 @@
   "identifier": "default",
   "description": "Default capability for Starlight Companion",
   "windows": [
-    "main"
+    "main",
+    "starlight-web"
   ],
   "permissions": [
     "core:default",
     "dialog:allow-open",
     "opener:allow-open-url"
-  ]
+  ],
+  "remote": {
+    "urls": [
+      "https://starlight-corporation-test-d1.eddiekasatka.workers.dev/**"
+    ]
+  }
 }

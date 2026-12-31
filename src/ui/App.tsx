@@ -65,7 +65,7 @@ export function App() {
 
   useEffect(() => {
     if (!startupReady) return;
-    const timer = window.setTimeout(() => setStartupVisible(false), 3900);
+    const timer = window.setTimeout(() => setStartupVisible(false), 7500);
     return () => window.clearTimeout(timer);
   }, [startupReady]);
   useEffect(() => { localStorage.setItem(IMPORTED_EVENTS_KEY, JSON.stringify(importedEventIds)); }, [importedEventIds]);

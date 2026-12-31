@@ -797,13 +797,13 @@ fn main() {
             let scale = main_window.scale_factor()?;
             let initial_size = main_window.inner_size()?;
             let initial_width = initial_size.width as f64 / scale;
-            let initial_height = (initial_size.height as f64 / scale - 91.0).max(100.0);
+            let initial_height = (initial_size.height as f64 / scale - 48.0).max(100.0);
             let webview = main_window.add_child(
                 WebviewBuilder::new(
                     "starlight-web",
                     WebviewUrl::External("https://starlight-corporation-test-d1.eddiekasatka.workers.dev/".parse().expect("URL de Starlight Corporation válida")),
                 ),
-                LogicalPosition::new(0.0, 91.0),
+                LogicalPosition::new(0.0, 48.0),
                 tauri::LogicalSize::new(initial_width, initial_height),
             )?;
             webview.hide()?;
@@ -813,8 +813,8 @@ fn main() {
                 if let tauri::WindowEvent::Resized(size) = event {
                     let scale = resize_window.scale_factor().unwrap_or(1.0);
                     let width = size.width as f64 / scale;
-                    let height = (size.height as f64 / scale - 91.0).max(100.0);
-                    let _ = child.set_position(LogicalPosition::new(0.0, 91.0));
+                    let height = (size.height as f64 / scale - 48.0).max(100.0);
+                    let _ = child.set_position(LogicalPosition::new(0.0, 48.0));
                     let _ = child.set_size(tauri::LogicalSize::new(width, height));
                 }
             });

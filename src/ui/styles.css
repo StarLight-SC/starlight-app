@@ -86,11 +86,11 @@
 
 
 /* Ajustes solicitados de cabecera y tabla */
-.topbar{min-height:84px;gap:12px;padding:6px 0 14px}
-.brand-logo{flex:0 0 78px;width:78px;height:68px}
+.topbar{min-height:104px;gap:14px;padding:8px 0 16px}
+.brand-logo{flex:0 0 108px;width:108px;height:92px}
 .topbar .brand-copy h1{font-size:clamp(18px,1.62vw,24px);letter-spacing:1.55px;gap:6px}
-@media(max-width:1180px){.brand-logo{flex-basis:68px;width:68px;height:60px}.topbar .brand-copy h1{font-size:19px}}
-@media(max-width:760px){.brand-logo{flex-basis:56px;width:56px;height:50px}.topbar .brand-copy h1{font-size:15px;letter-spacing:.8px;gap:4px}}
+@media(max-width:1180px){.brand-logo{flex-basis:88px;width:88px;height:78px}.topbar .brand-copy h1{font-size:19px}}
+@media(max-width:760px){.brand-logo{flex-basis:64px;width:64px;height:58px}.topbar .brand-copy h1{font-size:15px;letter-spacing:.8px;gap:4px}}
 .activity-panel .center-column{text-align:center}
 .activity-panel .center-column .guid-subline{margin-left:auto;margin-right:auto}
 .activity-panel .timestamp-cell{font-size:13px}

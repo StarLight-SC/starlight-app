@@ -763,6 +763,33 @@ async fn unlink_companion_device() -> Result<(), String> {
 }
 
 
+#[tauri::command]
+fn open_starlight_web_window(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("starlight-web") {
+        window.show().map_err(|error| error.to_string())?;
+        window.set_focus().map_err(|error| error.to_string())?;
+        return Ok(());
+    }
+
+    let url = "https://starlight-corporation-test-d1.eddiekasatka.workers.dev"
+        .parse()
+        .map_err(|error: tauri::http::url::ParseError| error.to_string())?;
+
+    tauri::WebviewWindowBuilder::new(
+        &app,
+        "starlight-web",
+        tauri::WebviewUrl::External(url),
+    )
+    .title("Starlight Corporation")
+    .inner_size(1440.0, 920.0)
+    .min_inner_size(1024.0, 700.0)
+    .center()
+    .build()
+    .map_err(|error| format!("No se pudo abrir la integración web: {error}"))?;
+
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
@@ -811,7 +838,8 @@ fn main() {
             get_companion_pending_imports,
             complete_companion_import_session,
             reject_companion_import_session,
-            unlink_companion_device
+            unlink_companion_device,
+            open_starlight_web_window
         ])
         .run(tauri::generate_context!())
         .expect("error while running Starlight Companion");

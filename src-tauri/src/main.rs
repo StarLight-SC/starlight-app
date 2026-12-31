@@ -771,14 +771,14 @@ fn open_starlight_web_window(app: AppHandle) -> Result<(), String> {
         return Ok(());
     }
 
-    let url = "https://starlight-corporation-test-d1.eddiekasatka.workers.dev"
-        .parse()
-        .map_err(|error| error.to_string())?;
-
     tauri::WebviewWindowBuilder::new(
         &app,
         "starlight-web",
-        tauri::WebviewUrl::External(url),
+        tauri::WebviewUrl::External(
+            "https://starlight-corporation-test-d1.eddiekasatka.workers.dev"
+                .parse()
+                .map_err(|error: tauri::http::url::ParseError| error.to_string())?,
+        ),
     )
     .title("Starlight Corporation")
     .inner_size(1440.0, 920.0)

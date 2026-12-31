@@ -56,7 +56,9 @@ fn balance_confirms_trade(before: Option<i64>, after: Option<i64>, expected: Opt
     let direction_matches = if kind == "buy" { actual < 0 } else { actual > 0 };
     direction_matches && actual.unsigned_abs().abs_diff(expected as u64) <= 2
 }
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewBuilder, WebviewUrl};
+use tauri::PhysicalSize;
+use tauri::LogicalPosition;
 
 const DEFAULT_LOG_PATH: &str =
     r"C:\Program Files\Roberts Space Industries\StarCitizen\LIVE\Game.log";
@@ -764,6 +766,21 @@ async fn unlink_companion_device() -> Result<(), String> {
 
 
 
+
+#[tauri::command]
+fn show_starlight_web(app: AppHandle) -> Result<(), String> {
+    let webview = app.get_webview("starlight-web")
+        .ok_or_else(|| "La vista web integrada no está disponible.".to_string())?;
+    webview.show().map_err(|error| format!("No se pudo mostrar la web: {error}"))
+}
+
+#[tauri::command]
+fn hide_starlight_web(app: AppHandle) -> Result<(), String> {
+    let webview = app.get_webview("starlight-web")
+        .ok_or_else(|| "La vista web integrada no está disponible.".to_string())?;
+    webview.hide().map_err(|error| format!("No se pudo ocultar la web: {error}"))
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
@@ -776,6 +793,27 @@ fn main() {
             path: Arc::new(Mutex::new(PathBuf::from(DEFAULT_LOG_PATH))),
         })
         .setup(|app| {
+            let main_window = app.get_webview_window("main")
+                .ok_or("No se encontró la ventana principal")?;
+            let webview = main_window.add_child(
+                WebviewBuilder::new(
+                    "starlight-web",
+                    WebviewUrl::External("https://starlight-corporation-test-d1.eddiekasatka.workers.dev/".parse().expect("URL de Starlight Corporation válida")),
+                ),
+                LogicalPosition::new(0.0, 91.0),
+                tauri::LogicalSize::new(1280.0, 769.0),
+            )?;
+            webview.hide()?;
+            let child = webview.clone();
+            main_window.on_window_event(move |event| {
+                if let tauri::WindowEvent::Resized(size) = event {
+                    let scale = main_window.scale_factor().unwrap_or(1.0);
+                    let width = size.width as f64 / scale;
+                    let height = (size.height as f64 / scale - 91.0).max(100.0);
+                    let _ = child.set_position(LogicalPosition::new(0.0, 91.0));
+                    let _ = child.set_size(tauri::LogicalSize::new(width, height));
+                }
+            });
             let state = app.state::<MonitorState>();
             let running = Arc::clone(&state.running);
             let path = Arc::clone(&state.path);
@@ -812,7 +850,9 @@ fn main() {
             get_companion_pending_imports,
             complete_companion_import_session,
             reject_companion_import_session,
-            unlink_companion_device
+            unlink_companion_device,
+            show_starlight_web,
+            hide_starlight_web
         ])
         .run(tauri::generate_context!())
         .expect("error while running Starlight Companion");

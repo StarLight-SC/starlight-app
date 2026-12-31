@@ -399,19 +399,16 @@ export function App() {
   ];
 
   return <main className="shell">
-    <div className={`orbital-switch ${navExpanded ? "is-open" : ""}`} onMouseEnter={() => setNavExpanded(true)} onMouseLeave={() => setNavExpanded(false)} onFocusCapture={() => setNavExpanded(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setNavExpanded(false); }}>
-      <div className="orbital-switch-panel">
-        <span className="orbital-rail orbital-rail-left" aria-hidden="true" /><span className="orbital-rail orbital-rail-right" aria-hidden="true" />
-        <span className="orbital-circuit orbital-circuit-left" aria-hidden="true" /><span className="orbital-circuit orbital-circuit-right" aria-hidden="true" />
-        <button type="button" className="orbital-action orbital-web" onClick={openStarlightWeb}><span className="orbital-action-label">WEB</span><span className="orbital-action-glint" aria-hidden="true" /></button>
-        <span className="orbital-divider" aria-hidden="true" />
-        <button type="button" className="orbital-action orbital-app is-current" onClick={openCompanionApp} aria-current="page"><span className="orbital-action-label">APP</span><span className="orbital-action-glint" aria-hidden="true" /></button>
-      </div>
-      <button type="button" className="orbital-reveal" aria-label={navExpanded ? "Ocultar selector WEB y APP" : "Mostrar selector WEB y APP"} aria-expanded={navExpanded} onClick={() => setNavExpanded(value => !value)}><span /><span /><span /></button>
-    </div>
     <header className="topbar">
       <img className="brand-logo" src="/brand/star-light-corporation.webp" alt="Emblema de Star Light Corporation" />
       <div className="brand-copy"><h1><span>STARLIGHT</span><strong>CORPORATION</strong><em>APP</em></h1></div>
+      <div className={`orbital-switch ${navExpanded ? "is-open" : ""}`} onMouseEnter={() => setNavExpanded(true)} onMouseLeave={() => setNavExpanded(false)} onFocusCapture={() => setNavExpanded(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setNavExpanded(false); }}>
+        <div className="orbital-switch-panel">
+          <button type="button" className="orbital-action orbital-web" onClick={openStarlightWeb}><span className="orbital-action-label">WEB</span></button>
+          <span className="orbital-divider" aria-hidden="true" />
+          <button type="button" className="orbital-action orbital-app is-current" onClick={openCompanionApp} aria-current="page"><span className="orbital-action-label">APP</span></button>
+        </div>
+      </div>
       <nav className="main-nav" aria-label="Navegación principal">
         {navItems.map(item => <button key={item.value} className={section === item.value ? "active" : ""} onClick={() => setSection(item.value)}>{item.label}</button>)}
       </nav>

@@ -777,7 +777,7 @@ fn open_starlight_web_window(app: AppHandle) -> Result<(), String> {
         tauri::WebviewUrl::External(
             "https://starlight-corporation-test-d1.eddiekasatka.workers.dev"
                 .parse()
-                .map_err(|error: tauri::http::url::ParseError| error.to_string())?,
+                .expect("La URL de Starlight Corporation debe ser válida"),
         ),
     )
     .title("Starlight Corporation")

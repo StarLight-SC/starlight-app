@@ -20,6 +20,8 @@ const CATEGORIES = ACTIVITY_CATEGORIES.filter(item => item.value !== "sin_clasif
 
 export function App() {
   const [section, setSection] = useState<Section>("dashboard");
+  const [startupReady, setStartupReady] = useState(false);
+  const [startupVisible, setStartupVisible] = useState(true);
   const [navExpanded, setNavExpanded] = useState(false);
   const [logPath, setLogPath] = useState(DEFAULT_LOG_PATH);
   const [watching, setWatching] = useState(false);
@@ -60,6 +62,12 @@ export function App() {
   });
 
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(events)); }, [events]);
+
+  useEffect(() => {
+    if (!startupReady) return;
+    const timer = window.setTimeout(() => setStartupVisible(false), 3900);
+    return () => window.clearTimeout(timer);
+  }, [startupReady]);
   useEffect(() => { localStorage.setItem(IMPORTED_EVENTS_KEY, JSON.stringify(importedEventIds)); }, [importedEventIds]);
   useEffect(() => {
     if (!importFeedback) return;
@@ -137,6 +145,8 @@ export function App() {
         }
       } catch {
         if (active) setError("No se pudo inicializar el monitor local de Game.log.");
+      } finally {
+        if (active) setStartupReady(true);
       }
     })();
     return () => {
@@ -486,6 +496,18 @@ export function App() {
       </section>
       <footer>STARLIGHT CORPORATION <span>·</span> APP 0.4.17 <span>·</span> PROCESAMIENTO LOCAL</footer>
     </>}
+    {startupVisible && <div className={`startup-intro ${startupReady ? "is-ready" : ""}`} role="status" aria-label="Iniciando Starlight Corporation">
+      <div className="startup-intro-grid" aria-hidden="true" />
+      <div className="startup-intro-orbit startup-intro-orbit-one" aria-hidden="true" />
+      <div className="startup-intro-orbit startup-intro-orbit-two" aria-hidden="true" />
+      <div className="startup-intro-scanline" aria-hidden="true" />
+      <div className="startup-intro-content">
+        <span className="startup-intro-kicker">CORPORATE SYSTEMS · INITIALIZATION</span>
+        <img className="startup-intro-logo" src="/brand/star-light-corporation.webp" alt="Starlight Corporation" />
+        <div className="startup-intro-progress"><span /></div>
+        <span className="startup-intro-status">{startupReady ? "SISTEMA OPERATIVO" : "INICIALIZANDO SISTEMAS"}</span>
+      </div>
+    </div>}
     {pendingImportReset && <div className="import-reset-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPendingImportReset(null); }}>
       <section className="import-reset-dialog" role="dialog" aria-modal="true" aria-labelledby="import-reset-title" aria-describedby="import-reset-description">
         <div className="import-reset-dialog-mark" aria-hidden="true">↺</div>

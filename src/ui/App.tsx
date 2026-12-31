@@ -18,6 +18,7 @@ const CATEGORIES = ACTIVITY_CATEGORIES.filter(item => item.value !== "sin_clasif
 
 export function App() {
   const [section, setSection] = useState<Section>("dashboard");
+  const [webActive, setWebActive] = useState(false);
   const [startupReady, setStartupReady] = useState(false);
   const [startupVisible, setStartupVisible] = useState(true);
   const [startupClosing, setStartupClosing] = useState(false);
@@ -386,13 +387,13 @@ export function App() {
     } catch (reason) { setError(String(reason)); }
   }
 
-  async function openStarlightWeb() {
+  function openStarlightWeb() {
+    setWebActive(true);
     setNavExpanded(false);
-    try { await invoke("open_starlight_web_window"); }
-    catch (reason) { setError(`No se pudo abrir la integración de Starlight Corporation: ${String(reason)}`); }
   }
 
   function openCompanionApp() {
+    setWebActive(false);
     setSection("dashboard");
     setNavExpanded(false);
   }
@@ -402,14 +403,17 @@ export function App() {
     ...CATEGORIES.map(category => ({ value: category.value as Section, label: category.label.toUpperCase() })),
   ];
 
-  return <main className="shell">
+  return <main className={`shell${webActive ? " web-active" : ""}`}>
     <div className={`orbital-switch ${navExpanded ? "is-open" : ""}`} onMouseEnter={() => setNavExpanded(true)} onMouseLeave={() => setNavExpanded(false)} onFocusCapture={() => setNavExpanded(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setNavExpanded(false); }}>
       <div className="orbital-switch-panel">
-        <button type="button" className="orbital-action orbital-web" onClick={openStarlightWeb}><span className="orbital-action-label">WEB</span></button>
+        <button type="button" className={`orbital-action orbital-web${webActive ? " is-current" : ""}`} onClick={openStarlightWeb} aria-current={webActive ? "page" : undefined}><span className="orbital-action-label">WEB</span></button>
         <span className="orbital-divider" aria-hidden="true" />
-        <button type="button" className="orbital-action orbital-app is-current" onClick={openCompanionApp} aria-current="page"><span className="orbital-action-label">APP</span></button>
+        <button type="button" className={`orbital-action orbital-app${!webActive ? " is-current" : ""}`} onClick={openCompanionApp} aria-current={!webActive ? "page" : undefined}><span className="orbital-action-label">APP</span></button>
       </div>
       <button type="button" className="orbital-reveal" aria-label={navExpanded ? "Ocultar selector WEB y APP" : "Mostrar selector WEB y APP"} aria-expanded={navExpanded} onClick={() => setNavExpanded(value => !value)}><span /><span /><span /></button>
+    </div>
+    <div className="embedded-web-view" aria-label="Starlight Corporation Web" aria-hidden={!webActive}>
+      {webActive && <iframe title="Starlight Corporation" src="https://starlight-corporation-test-d1.eddiekasatka.workers.dev/" allow="clipboard-read; clipboard-write" />}
     </div>
     <header className="topbar">
       <img className="brand-logo" src="/brand/star-light-corporation.webp" alt="Emblema de Star Light Corporation" />

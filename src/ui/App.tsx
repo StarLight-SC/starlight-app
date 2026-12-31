@@ -406,6 +406,7 @@ export function App() {
         <span className="orbital-divider" aria-hidden="true" />
         <button type="button" className="orbital-action orbital-app is-current" onClick={openCompanionApp} aria-current="page"><span className="orbital-action-label">APP</span></button>
       </div>
+      <button type="button" className="orbital-reveal" aria-label={navExpanded ? "Ocultar selector WEB y APP" : "Mostrar selector WEB y APP"} aria-expanded={navExpanded} onClick={() => setNavExpanded(value => !value)}><span /><span /><span /></button>
     </div>
     <header className="topbar">
       <img className="brand-logo" src="/brand/star-light-corporation.webp" alt="Emblema de Star Light Corporation" />

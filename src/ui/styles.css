@@ -878,3 +878,31 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
   .orbital-switch-panel,.orbital-action.is-current,.orbital-reveal span{animation:none}
   .orbital-action:before{display:none}
 }
+
+
+/* Final small vertical reduction for WEB / APP selector */
+.orbital-switch-panel{
+  height:42px;
+  min-height:42px;
+  padding:4px 14px 5px;
+}
+.orbital-action{
+  height:27px;
+  min-height:27px;
+}
+.orbital-divider{height:19px}
+.orbital-switch:hover .orbital-divider,
+.orbital-switch:focus-within .orbital-divider,
+.orbital-switch.is-open .orbital-divider{height:22px}
+.orbital-reveal{height:9px}
+@media(max-width:600px){
+  .orbital-switch-panel{
+    height:40px;
+    min-height:40px;
+    padding:3px 10px 4px;
+  }
+  .orbital-action{
+    height:26px;
+    min-height:26px;
+  }
+}

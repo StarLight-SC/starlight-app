@@ -570,3 +570,53 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
  .orbital-rail{top:35px}
 }
 @media(prefers-reduced-motion:reduce){.orbital-switch,.orbital-action{transition:none}}
+
+
+/* Startup intro: uploaded HUD background and high-resolution corporate shield */
+.startup-intro{
+  isolation:isolate;
+  background:#07090c;
+}
+.startup-intro:before{
+  content:"";
+  position:absolute;
+  z-index:0;
+  inset:0;
+  background:
+    linear-gradient(180deg,rgba(3,5,8,.42),rgba(4,5,7,.2) 42%,rgba(3,5,8,.58)),
+    radial-gradient(ellipse at 50% 50%,rgba(10,12,15,.04),rgba(3,5,8,.48)),
+    url("/brand/starlight-startup-hud.png") center center / cover no-repeat;
+  transform:scale(1.035);
+  animation:startup-hud-drift 18s ease-in-out infinite alternate;
+}
+.startup-intro-grid,.startup-intro-orbit,.startup-intro-scanline{z-index:1}
+.startup-intro-content{
+  z-index:2;
+  gap:22px;
+  width:min(80vw,620px);
+  transform:translateY(-1vh);
+}
+.startup-intro-logo{
+  width:min(22vw,260px);
+  max-width:260px;
+  max-height:24vh;
+  object-fit:contain;
+  filter:drop-shadow(0 0 16px rgba(235,132,34,.5));
+}
+.startup-intro-kicker{
+  text-shadow:0 1px 8px #000;
+}
+.startup-intro-progress{
+  width:min(42vw,300px);
+  box-shadow:0 0 16px rgba(217,135,51,.4);
+}
+.startup-intro-status{text-shadow:0 1px 8px #000}
+@keyframes startup-hud-drift{
+  from{transform:scale(1.035) translate3d(-.35%,0,0);filter:brightness(.88)}
+  to{transform:scale(1.075) translate3d(.35%,-.25%,0);filter:brightness(1.04)}
+}
+@media(max-width:600px){
+  .startup-intro-logo{width:min(42vw,210px);max-height:22vh}
+  .startup-intro-content{width:88vw;gap:18px}
+}
+@media(prefers-reduced-motion:reduce){.startup-intro:before{animation:none}}

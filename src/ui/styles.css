@@ -360,3 +360,10 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
   .settings-only .settings-section{padding:17px 0 19px}
   .settings-only .settings-section>p{font-size:12px}
 }
+
+/* Importes diferenciados por tipo de transacción */
+.activity-panel .transaction-value.is-buy{color:#ff8585!important}
+.activity-panel .transaction-value.is-buy small{color:#e98a8a!important}
+.activity-panel .transaction-value.is-sell{color:#59d6a6!important}
+.activity-panel .transaction-value.is-sell small{color:#72cba7!important}
+.activity-panel th.center-column{text-align:center}

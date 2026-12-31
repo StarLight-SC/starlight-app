@@ -620,3 +620,25 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
   .startup-intro-content{width:88vw;gap:18px}
 }
 @media(prefers-reduced-motion:reduce){.startup-intro:before{animation:none}}
+
+
+/* Startup intro refinement */
+.startup-intro-logo{
+  width:min(26vw,310px);
+  max-width:310px;
+  max-height:27vh;
+}
+.startup-intro-kicker{
+  font-size:12px;
+  letter-spacing:4.5px;
+}
+.startup-intro-status{
+  font-size:12px;
+  letter-spacing:3.4px;
+}
+.startup-intro-progress{height:3px}
+@media(max-width:600px){
+  .startup-intro-logo{width:min(46vw,235px);max-height:24vh}
+  .startup-intro-kicker{font-size:10px;letter-spacing:3px}
+  .startup-intro-status{font-size:11px;letter-spacing:2.5px}
+}

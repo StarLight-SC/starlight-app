@@ -291,3 +291,72 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .telemetry-connection-dot{flex:0 0 9px;width:9px;height:9px;border-radius:50%;background:#ef7777;box-shadow:0 0 8px #ef777766}
 .telemetry-connection-status.is-connected .telemetry-connection-dot{background:#45d59a;box-shadow:0 0 9px #45d59a99}
 .telemetry-connection-status.is-waiting .telemetry-connection-dot{background:#e45d5d;box-shadow:0 0 9px #e45d5d88}
+
+/* Ajustes: jerarquía visual uniforme y separación clara entre bloques */
+.settings-only .settings-grid{
+  display:flex;
+  flex-direction:column;
+  gap:0;
+}
+.settings-only .settings-section{
+  padding:20px 0 22px;
+  margin:0;
+  border-bottom:1px solid #39302a;
+}
+.settings-only .settings-section:last-child{
+  border-bottom:0;
+  padding-bottom:12px;
+}
+.settings-only .settings-section h3{
+  margin:0 0 9px;
+  font-size:12px;
+  line-height:1.4;
+  letter-spacing:1.15px;
+}
+.settings-only .settings-section>p{
+  margin:0 0 12px;
+  font-size:12px;
+  line-height:1.55;
+  color:#b5aa9d;
+}
+.settings-only .pathbar{
+  margin:12px 0 0;
+  padding:10px 12px;
+  gap:10px;
+}
+.settings-only .pathbar input{
+  font-size:12px;
+  line-height:1.4;
+}
+.settings-only .pathbar button,
+.settings-only .companion-primary,
+.settings-only .companion-secondary,
+.settings-only .update-check-button{
+  font-size:11px;
+  line-height:1.35;
+}
+.settings-only .telemetry-status-list{
+  margin-top:14px;
+  gap:9px;
+}
+.settings-only .telemetry-connection-status{
+  font-size:13px;
+  line-height:1.45;
+}
+.settings-only .companion-link-state{
+  font-size:11px;
+  line-height:1.4;
+}
+.settings-only .update-toolbar{
+  margin:10px 0 0;
+}
+.settings-only .update-version-label{
+  font-size:10px;
+}
+.settings-only .update-notice{
+  margin:10px 0 0;
+}
+@media(max-width:700px){
+  .settings-only .settings-section{padding:17px 0 19px}
+  .settings-only .settings-section>p{font-size:12px}
+}

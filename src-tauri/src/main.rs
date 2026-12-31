@@ -57,7 +57,6 @@ fn balance_confirms_trade(before: Option<i64>, after: Option<i64>, expected: Opt
     direction_matches && actual.unsigned_abs().abs_diff(expected as u64) <= 2
 }
 use tauri::{AppHandle, Emitter, Manager, State, WebviewBuilder, WebviewUrl};
-use tauri::PhysicalSize;
 use tauri::LogicalPosition;
 
 const DEFAULT_LOG_PATH: &str =
@@ -805,9 +804,10 @@ fn main() {
             )?;
             webview.hide()?;
             let child = webview.clone();
+            let resize_window = main_window.clone();
             main_window.on_window_event(move |event| {
                 if let tauri::WindowEvent::Resized(size) = event {
-                    let scale = main_window.scale_factor().unwrap_or(1.0);
+                    let scale = resize_window.scale_factor().unwrap_or(1.0);
                     let width = size.width as f64 / scale;
                     let height = (size.height as f64 / scale - 91.0).max(100.0);
                     let _ = child.set_position(LogicalPosition::new(0.0, 91.0));

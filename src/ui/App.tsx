@@ -414,7 +414,7 @@ export function App() {
   ];
 
   return <main className={`shell${webActive ? " web-active" : ""}`}>
-    <div className={`orbital-switch ${navExpanded ? "is-open" : ""}`} onMouseEnter={() => setNavExpanded(true)} onMouseLeave={() => setNavExpanded(false)} onFocusCapture={() => setNavExpanded(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setNavExpanded(false); }}>
+    <div className={`orbital-switch ${navExpanded ? "is-open" : ""}`} onMouseEnter={() => setNavExpanded(true)} onMouseLeave={() => setNavExpanded(false)}>
       <div className="orbital-switch-panel">
         <button type="button" className={`orbital-action orbital-web${webActive ? " is-current" : ""}`} onClick={openStarlightWeb} aria-current={webActive ? "page" : undefined}><span className="orbital-action-label">WEB</span></button>
         <span className="orbital-divider" aria-hidden="true" />

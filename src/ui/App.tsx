@@ -446,7 +446,7 @@ export function App() {
         <div className="pathbar"><input aria-label="Contraseña de telemetría" type="password" autoComplete="off" value={telemetryPassphrase} onChange={event => setTelemetryPassphrase(event.target.value)} placeholder="Contraseña de Game Telemetry"/><button onClick={saveTelemetry}>Guardar contraseña</button></div>
         <div className="telemetry-status-list">
           <p className={`telemetry-connection-status ${telemetryConfigured ? "is-connected" : "is-waiting"}`} role="status"><span className="telemetry-connection-dot" />{telemetryConfigured ? "Contraseña guardada" : "Contraseña no guardada"}</p>
-          <p className={`telemetry-connection-status ${telemetryMessage.toLowerCase().includes("establecida") || telemetryMessage.toLowerCase().includes("conectada") ? "is-connected" : "is-waiting"}`} role="status"><span className="telemetry-connection-dot" />{telemetryMessage}{balance !== null ? ` · Saldo: ${format(balance)} UEC` : ""}</p>
+          <p className={`telemetry-connection-status ${telemetryMessage.toLowerCase().includes("establecida") || telemetryMessage.toLowerCase().includes("conectada") ? "is-connected" : "is-waiting"}`} role="status"><span className="telemetry-connection-dot" />{telemetryMessage}</p>
         </div>
       </div>
       <div className="settings-section companion-settings">

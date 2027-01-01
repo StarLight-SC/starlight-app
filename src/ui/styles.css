@@ -379,7 +379,7 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
   transition:transform .48s cubic-bezier(.2,.75,.2,1);
   isolation:isolate;
 }
-.orbital-switch:hover,.orbital-switch:focus-within,.orbital-switch.is-open{transform:translateY(0)}
+.orbital-switch.is-open{transform:translateY(0)}
 .orbital-switch-panel{
   position:relative;isolation:isolate;
   display:flex;align-items:center;justify-content:center;gap:14px;
@@ -470,7 +470,7 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 }
 .orbital-reveal span{position:relative;z-index:1;width:5px;height:5px;border-right:1px solid #e99a55;border-bottom:1px solid #e99a55;transform:rotate(45deg);animation:orbital-chevron 1.8s ease-in-out infinite}
 .orbital-reveal span:nth-child(2){animation-delay:.15s}.orbital-reveal span:nth-child(3){animation-delay:.3s}
-.orbital-switch:focus-within .orbital-reveal span{transform:rotate(225deg)}
+.orbital-switch.is-open .orbital-reveal span{transform:rotate(225deg)}
 .orbital-action:focus-visible,.orbital-reveal:focus-visible{outline:2px solid #ffc18c;outline-offset:3px}
 @keyframes orbital-dock-pulse{0%,100%{opacity:.35}50%{opacity:.9}}
 @media(max-width:600px){
@@ -516,7 +516,7 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
   transition:transform .42s cubic-bezier(.2,.78,.2,1);
   pointer-events:auto;isolation:isolate;
 }
-.orbital-switch:hover,.orbital-switch:focus-within,.orbital-switch.is-open{transform:translateY(0)}
+.orbital-switch.is-open{transform:translateY(0)}
 .orbital-switch-panel{
   position:relative;display:flex;align-items:center;justify-content:center;gap:12px;
   width:min(470px,92vw);height:83px;min-height:83px;margin:0 auto;padding:18px 58px 20px;
@@ -562,7 +562,7 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 }
 .orbital-reveal:before{content:"";position:absolute;left:50%;top:0;width:min(760px,100vw);height:1px;transform:translateX(-50%);background:linear-gradient(90deg,transparent,rgba(211,132,67,.45) 35%,#d99a61 50%,rgba(211,132,67,.45) 65%,transparent);box-shadow:0 0 7px rgba(211,132,67,.3)}
 .orbital-reveal span{position:relative;z-index:1;width:5px;height:5px;border-right:1px solid #d99a61;border-bottom:1px solid #d99a61;transform:rotate(45deg)}
-.orbital-switch:focus-within .orbital-reveal span{transform:rotate(225deg)}
+.orbital-switch.is-open .orbital-reveal span{transform:rotate(225deg)}
 @media(max-width:600px){
  .orbital-switch-panel{width:94vw;height:75px;min-height:75px;padding:15px 7vw 17px;gap:8px}
  .orbital-action{flex:1 1 0;width:auto;max-width:none;height:38px;min-height:38px;font-size:13px}

@@ -955,3 +955,17 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
 .shell.web-active{height:100vh;max-width:none;margin:0;padding:0;overflow:hidden;background:#090a0c}
 .shell.web-active>.orbital-switch{z-index:10000}
 .shell.web-active>:not(.orbital-switch){display:none!important}
+
+
+/* Startup intro: slightly larger emblem and typography */
+.startup-intro-content{gap:26px;width:min(84vw,680px)}
+.startup-intro-logo{width:min(31vw,380px);max-width:380px;max-height:31vh}
+.startup-intro-kicker{font-size:13px;letter-spacing:5px}
+.startup-intro-status{font-size:13px;letter-spacing:3.6px}
+.startup-intro-progress{width:min(46vw,330px);height:3px}
+@media(max-width:600px){
+  .startup-intro-content{width:90vw;gap:21px}
+  .startup-intro-logo{width:min(52vw,275px);max-height:27vh}
+  .startup-intro-kicker{font-size:11px;letter-spacing:3.2px}
+  .startup-intro-status{font-size:12px;letter-spacing:2.7px}
+}

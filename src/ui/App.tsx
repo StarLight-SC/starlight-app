@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -22,7 +22,24 @@ type OverlaySettings = { enabled: boolean; startWithGame: boolean; hotkey: strin
 const CATEGORIES = ACTIVITY_CATEGORIES.filter(item => item.value !== "sin_clasificar");
 
 export function App() { return new URLSearchParams(window.location.search).get("overlay") === "1" ? <OverlayWindow /> : <MainApp />; }
-async function ensureOverlayWindow() { const existing = await WebviewWindow.getByLabel("starlight-overlay"); if (existing) { await existing.show(); return; } new WebviewWindow("starlight-overlay", { url: "index.html?overlay=1", title: "Starlight Overlay", width: 720, height: 82, x: 300, y: 22, decorations: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, resizable: false, focus: false, shadow: false }); }
+let overlayOpening = false;
+async function ensureOverlayWindow() {
+  if (overlayOpening) return;
+  overlayOpening = true;
+  try {
+    const existing = await WebviewWindow.getByLabel("starlight-overlay");
+    if (existing) { await existing.show(); return; }
+    const created = new WebviewWindow("starlight-overlay", { url: "index.html?overlay=1", title: "Starlight Overlay", width: 720, height: 82, x: 300, y: 22, decorations: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, resizable: false, focus: false, shadow: false });
+    await new Promise<void>((resolve, reject) => {
+      created.once("tauri://created", () => resolve());
+      created.once("tauri://error", event => reject(event));
+    });
+  } catch (error) {
+    console.error("No se pudo iniciar el overlay", error);
+  } finally {
+    overlayOpening = false;
+  }
+}
 function OverlayWindow() {
   const [menu, setMenu] = useState(false);
   const [position, setPosition] = useState<"top" | "bottom" | "left" | "right">("top");
@@ -61,6 +78,7 @@ function MainApp() {
   });
   const [watching, setWatching] = useState(false);
   const [gameDetected, setGameDetected] = useState(false);
+  const previousGameDetected = useRef(false);
   const [monitorMessage, setMonitorMessage] = useState("");
   const [error, setError] = useState("");
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
@@ -101,8 +119,20 @@ function MainApp() {
   useEffect(() => { localStorage.setItem(OVERLAY_SETTINGS_KEY, JSON.stringify(overlaySettings)); }, [overlaySettings]);
   useEffect(() => {
     let active = true;
-    const check = async () => { try { const detected = await invoke<boolean>("is_star_citizen_running"); if (!active) return; setGameDetected(detected); if (detected && overlaySettings.enabled && overlaySettings.startWithGame) void ensureOverlayWindow(); } catch { if (active) setGameDetected(false); } };
-    void check(); const timer = window.setInterval(check, 2500);
+    const check = async () => {
+      try {
+        const detected = await invoke<boolean>("is_star_citizen_running");
+        if (!active) return;
+        setGameDetected(detected);
+        const justStarted = detected && !previousGameDetected.current;
+        previousGameDetected.current = detected;
+        if (justStarted && overlaySettings.enabled && overlaySettings.startWithGame) void ensureOverlayWindow();
+      } catch {
+        if (active) { setGameDetected(false); previousGameDetected.current = false; }
+      }
+    };
+    void check();
+    const timer = window.setInterval(check, 2500);
     return () => { active = false; window.clearInterval(timer); };
   }, [overlaySettings.enabled, overlaySettings.startWithGame]);
 

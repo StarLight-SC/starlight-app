@@ -784,7 +784,18 @@ fn hide_starlight_web(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn is_star_citizen_running() -> bool {
-    Command::new("tasklist").args(["/FI", "IMAGENAME eq StarCitizen.exe", "/NH"]).output().map(|output| String::from_utf8_lossy(&output.stdout).to_ascii_lowercase().contains("starcitizen.exe")).unwrap_or(false)
+    let mut command = Command::new("tasklist");
+    command.args(["/FI", "IMAGENAME eq StarCitizen.exe", "/NH"]);
+    // tasklist is polled by the UI. On Windows it must not create a visible console window.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command.output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).to_ascii_lowercase().contains("starcitizen.exe"))
+        .unwrap_or(false)
 }
 
 fn main() {

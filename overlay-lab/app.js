@@ -127,17 +127,21 @@ function renderWheelEditor(){
 }
 function renderRadialPreview(){
  const old=$("#radialPreview");if(old)old.remove();if(!state.radialWheel.visible)return;
- const root=state.radialWheel.root,selected=wheelPath.length?wheelFind(wheelPath[wheelPath.length-1]):null;
- const outer=selected?.children||[];
+ const root=state.radialWheel.root,selected=wheelPath.length?wheelFind(wheelPath[wheelPath.length-1]):null,outer=selected?.children||[];
  const el=document.createElement("div");el.id="radialPreview";el.className="radial-preview";
- el.style.setProperty("--wheel-size",state.radialWheel.size+"px");el.style.opacity=state.radialWheel.opacity/100;
- el.style.left=state.radialWheel.x+"%";el.style.top=state.radialWheel.y+"%";
- const makeNode=(n,i,count,radius,ring)=>{const angle=(-Math.PI/2)+(Math.PI*2*i/Math.max(count,1));const b=document.createElement("button");b.className="radial-node "+ring;b.style.left=(50+Math.cos(angle)*radius/state.radialWheel.size*100)+"%";b.style.top=(50+Math.sin(angle)*radius/state.radialWheel.size*100)+"%";b.innerHTML='<span class="rn-icon">'+n.icon+'</span>'+(state.radialWheel.labels?'<span class="rn-label">'+n.name+'</span>':"");b.title=n.name;b.onclick=()=>{if(ring==="inner"&&n.type==="submenu"){wheelPath=[n.id];wheelSelectedId=n.id;renderWheelEditor();renderRadialPreview();}else if(n.type==="submenu"){wheelPath.push(n.id);wheelSelectedId=n.id;renderWheelEditor();renderRadialPreview();}else notify(n.type==="sdk"?"Acción SDK pendiente de vincular":"Atajo pendiente de configurar");};el.appendChild(b);};
- root.forEach((n,i)=>makeNode(n,i,root.length,state.radialWheel.size*.25,"inner"));
- outer.forEach((n,i)=>makeNode(n,i,outer.length,state.radialWheel.size*.43,"outer"));
- const core=document.createElement("div");core.className="wheel-core";core.innerHTML='<b>'+ (selected?.name||"STARLIGHT")+'</b><small>'+ (selected?"CATEGORÍA ACTIVA":"RUEDA PRINCIPAL")+'</small>';el.appendChild(core);
- if(wheelPath.length){const back=document.createElement("button");back.className="radial-back";back.textContent="← VOLVER";back.onclick=()=>{wheelPath=[];wheelSelectedId=null;renderWheelEditor();renderRadialPreview();};el.appendChild(back);}
- $("#canvas").appendChild(el);
+ el.style.setProperty("--wheel-size",state.radialWheel.size+"px");el.style.opacity=state.radialWheel.opacity/100;el.style.left=state.radialWheel.x+"%";el.style.top=state.radialWheel.y+"%";
+ const NS="http://www.w3.org/2000/svg",S=(tag,attrs={})=>{const x=document.createElementNS(NS,tag);Object.entries(attrs).forEach(([k,v])=>x.setAttribute(k,String(v)));return x;};
+ const svg=S("svg",{viewBox:"0 0 600 600",class:"radial-svg",role:"group","aria-label":"Rueda táctica"});
+ const polar=(r,a)=>({x:300+r*Math.cos(a),y:300+r*Math.sin(a)});
+ const sector=(r1,r2,a1,a2)=>{const p1=polar(r2,a1),p2=polar(r2,a2),q2=polar(r1,a2),q1=polar(r1,a1),large=a2-a1>Math.PI?1:0;return "M "+p1.x+" "+p1.y+" A "+r2+" "+r2+" 0 "+large+" 1 "+p2.x+" "+p2.y+" L "+q2.x+" "+q2.y+" A "+r1+" "+r1+" 0 "+large+" 0 "+q1.x+" "+q1.y+" Z";};
+ const addRing=(items,r1,r2,ring,activeId=null)=>{const count=items.length;if(!count)return;const gap=.018,step=Math.PI*2/count,startAngle=-Math.PI/2-step/2;items.forEach((n,i)=>{const a1=startAngle+i*step+gap,a2=startAngle+(i+1)*step-gap,mid=(a1+a2)/2,rad=(r1+r2)/2,p=polar(rad,mid);const g=S("g",{class:"radial-sector "+ring+(n.id===activeId?" active":""),"data-wheel-id":n.id,tabindex:"0",role:"button","aria-label":n.name});g.appendChild(S("path",{d:sector(r1,r2,a1,a2),class:"sector-shape"}));const icon=S("text",{x:p.x,y:p.y-5,class:"sector-icon","text-anchor":"middle"});icon.textContent=n.icon;g.appendChild(icon);if(state.radialWheel.labels){const label=S("text",{x:p.x,y:p.y+19,class:"sector-label","text-anchor":"middle"});label.textContent=n.name.length>17?n.name.slice(0,16)+"…":n.name;g.appendChild(label);}svg.appendChild(g);});};
+ addRing(root,92,190,"inner",wheelPath[0]||null);if(outer.length)addRing(outer,199,292,"outer");
+ svg.appendChild(S("circle",{cx:300,cy:300,r:88,class:"radial-center"}));
+ const title=S("text",{x:300,y:294,class:"radial-center-title","text-anchor":"middle"});title.textContent=selected?.name||"STARLIGHT";svg.appendChild(title);
+ const sub=S("text",{x:300,y:317,class:"radial-center-sub","text-anchor":"middle"});sub.textContent=selected?"CATEGORÍA ACTIVA":"RUEDA PRINCIPAL";svg.appendChild(sub);el.appendChild(svg);
+ el.addEventListener("click",e=>{const g=e.target.closest("[data-wheel-id]");if(!g)return;const n=wheelFind(g.dataset.wheelId);if(!n)return;if(n.type==="submenu"){if(g.classList.contains("inner"))wheelPath=[n.id];else wheelPath.push(n.id);wheelSelectedId=n.id;renderWheelEditor();renderRadialPreview();}else notify(n.type==="sdk"?"Acción SDK pendiente de vincular":"Atajo pendiente de configurar");});
+ el.addEventListener("keydown",e=>{if(e.key!=="Enter"&&e.key!==" ")return;const g=e.target.closest("[data-wheel-id]");if(g){e.preventDefault();g.dispatchEvent(new MouseEvent("click",{bubbles:true}));}});
+ if(wheelPath.length){const back=document.createElement("button");back.className="radial-back";back.textContent="← VOLVER";back.onclick=()=>{wheelPath=[];wheelSelectedId=null;renderWheelEditor();renderRadialPreview();};el.appendChild(back);}$("#canvas").appendChild(el);
 }
 $("#wheelLevel").onchange=e=>{wheelPath=e.target.value?[e.target.value]:[];wheelSelectedId=null;renderWheelEditor();renderRadialPreview();};
 $("#wheelItems").addEventListener("click",e=>{const open=e.target.closest("[data-wheel-open]");if(open){wheelPath.push(open.dataset.wheelOpen);wheelSelectedId=open.dataset.wheelOpen;renderWheelEditor();renderRadialPreview();return;}const b=e.target.closest("[data-wheel-select]");if(!b)return;wheelSelectedId=b.dataset.wheelSelect;renderWheelEditor();renderRadialPreview();});

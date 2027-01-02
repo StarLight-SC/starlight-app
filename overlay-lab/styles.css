@@ -88,3 +88,25 @@
 .radial-center{fill:color-mix(in srgb,var(--wheel-center) 94%,transparent);stroke:var(--wheel-stroke)}
 .radial-center-title{fill:var(--wheel-center-text)}
 .radial-center-sub{fill:var(--wheel-text)}
+
+/* Compact, consistent radial-wheel editor controls */
+.wheel-editor{font-size:9px}
+.wheel-editor .hint{font-size:8px;line-height:1.45}
+.wheel-editor .field-label,.wheel-editor .color-field{font-size:8px;line-height:1.25}
+.wheel-editor .field-label{margin:8px 0}
+.wheel-editor .wheel-toolbar button{font-size:9px;padding:7px 8px}
+.wheel-editor .wheel-item{min-height:37px}
+.wheel-editor .wheel-item-select{gap:6px;padding:6px 8px}
+.wheel-editor .wheel-item-select b{font-size:10px;font-weight:600}
+.wheel-editor .wheel-item-select .wi-icon{font-size:14px;width:19px}
+.wheel-editor .wheel-item-select small{font-size:7px}
+.wheel-editor .wheel-item-open{width:25px;font-size:18px}
+.wheel-editor .wheel-edit-fields input:not([type=color]),.wheel-editor .wheel-edit-fields select,.wheel-editor select{font-size:9px;padding:6px}
+.wheel-editor .panel-title{font-size:8px;letter-spacing:1.2px;padding-bottom:8px}
+.wheel-color-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;column-gap:10px;row-gap:9px}
+.wheel-color-grid .color-field{display:grid;grid-template-columns:minmax(0,1fr) 38px;align-items:center;gap:6px;min-height:32px}
+.wheel-color-grid .color-field input[type=color]{box-sizing:border-box;display:block;flex:none;width:38px!important;min-width:38px;max-width:38px;height:26px!important;min-height:26px;max-height:26px;margin:0;padding:2px;border:1px solid #554331;border-radius:4px;background:#11161c}
+.wheel-color-grid .color-field input[type=color]::-webkit-color-swatch-wrapper{padding:1px}
+.wheel-color-grid .color-field input[type=color]::-webkit-color-swatch{border:0;border-radius:2px}
+.wheel-color-grid .color-field input[type=color]::-moz-color-swatch{border:0;border-radius:2px}
+.wheel-color-grid .wheel-reset{font-size:8px;padding:6px}

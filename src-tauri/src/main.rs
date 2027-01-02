@@ -59,6 +59,7 @@ fn balance_confirms_trade(before: Option<i64>, after: Option<i64>, expected: Opt
 }
 use tauri::{AppHandle, Emitter, Manager, State, WebviewBuilder, WebviewUrl};
 use tauri::LogicalPosition;
+use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
 const DEFAULT_LOG_PATH: &str =
     r"C:\Program Files\Roberts Space Industries\StarCitizen\LIVE\Game.log";
@@ -798,11 +799,25 @@ fn is_star_citizen_running() -> bool {
         .unwrap_or(false)
 }
 
+#[tauri::command]
+fn set_overlay_shortcut(app: AppHandle, shortcut: String) -> Result<(), String> {
+    app.global_shortcut().unregister_all().map_err(|error| error.to_string())?;
+    app.global_shortcut().register(shortcut.as_str()).map_err(|error| error.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _shortcut, event| {
+            if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                if let Some(window) = app.get_webview_window("starlight-overlay") {
+                    if window.is_visible().unwrap_or(false) { let _ = window.hide(); }
+                    else { let _ = window.show(); }
+                }
+            }
+        }).build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(CompanionListenerState { running: Arc::new(AtomicBool::new(false)) })
         .manage(MonitorState {
@@ -859,6 +874,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             is_star_citizen_running,
+            set_overlay_shortcut,
             set_log_path,
             get_monitor_status,
             get_recent_commerce_events,

@@ -800,6 +800,35 @@ fn is_star_citizen_running() -> bool {
 }
 
 #[tauri::command]
+fn show_overlay(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("starlight-overlay") {
+        return window.show().map_err(|error| error.to_string());
+    }
+    WebviewWindowBuilder::new(&app, "starlight-overlay", WebviewUrl::App("index.html?overlay=1".into()))
+        .title("Starlight Overlay")
+        .inner_size(720.0, 82.0)
+        .position(300.0, 22.0)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .focused(false)
+        .build()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn hide_overlay(app: AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("starlight-overlay") {
+        window.hide().map_err(|error| error.to_string())
+    } else {
+        Ok(())
+    }
+}
+
+#[tauri::command]
 fn set_overlay_shortcut(app: AppHandle, shortcut: String) -> Result<(), String> {
     app.global_shortcut().unregister_all().map_err(|error| error.to_string())?;
     app.global_shortcut().register(shortcut.as_str()).map_err(|error| error.to_string())
@@ -895,6 +924,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             is_star_citizen_running,
             set_overlay_shortcut,
+            show_overlay,
+            hide_overlay,
             set_log_path,
             get_monitor_status,
             get_recent_commerce_events,

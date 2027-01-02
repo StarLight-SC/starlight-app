@@ -109,7 +109,8 @@ state.radialWheel=state.radialWheel||{size:360,opacity:94,labels:true,visible:tr
 {id:"systems",name:"SISTEMAS",icon:"▦",type:"submenu",children:[{id:"lights",name:"Iluminación",icon:"☼",type:"keybind",value:""},{id:"scan",name:"Escáner",icon:"⌕",type:"keybind",value:""}]},
 {id:"comms",name:"COMUNICACIONES",icon:"◌",type:"submenu",children:[{id:"comms-party",name:"Grupo",icon:"♟",type:"submenu",children:[]},{id:"emotes",name:"Emotes",icon:"☺",type:"submenu",children:[]}]}
 ]};
-state.radialWheel.x=state.radialWheel.x??50;state.radialWheel.y=state.radialWheel.y??50;\nlet wheelPath=[],wheelSelectedId=null;
+state.radialWheel.x=state.radialWheel.x??50;state.radialWheel.y=state.radialWheel.y??50;
+let wheelPath=[],wheelSelectedId=null;
 const wheelNode=(path)=>{let a=state.radialWheel.root;for(const id of path){const n=a.find(x=>x.id===id);if(!n||n.type!=="submenu")return null;a=n.children||[];}return a;};
 const wheelFind=(id,list=state.radialWheel.root)=>{for(const n of list){if(n.id===id)return n;const f=wheelFind(id,n.children||[]);if(f)return f;}return null;};
 const wheelParent=(id,list=state.radialWheel.root,parent=null)=>{for(const n of list){if(n.id===id)return parent;const f=wheelParent(id,n.children||[],n);if(f)return f;}return null;};

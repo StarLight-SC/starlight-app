@@ -57,3 +57,20 @@
 .radial-preview:before{inset:5%;border:1px solid #8da7c044}.radial-preview:after{content:"";position:absolute;inset:32%;border:1px solid #8da7c055;border-radius:50%;pointer-events:none}
 .radial-node{width:68px;min-height:58px;border:1px solid #70849a99;border-radius:8px;background:linear-gradient(145deg,#293847f7,#111922f7);box-shadow:0 4px 14px #0009}.radial-node.inner{width:64px;min-height:54px;background:linear-gradient(145deg,#35495af7,#17222df7);border-color:#819db8aa}.radial-node.outer{width:70px;min-height:60px;background:linear-gradient(145deg,#202c39fa,#101820fa);border-color:#738ca8aa}.radial-node:hover{border-color:#b9d8f4;background:linear-gradient(145deg,#40566a,#1a2631)}
 .radial-node .rn-icon{font-size:18px;color:#b9d7f0}.radial-node .rn-label{font-size:7px;letter-spacing:.35px;max-width:65px}.wheel-core{width:27%;height:27%;border-color:#8ba8c477;background:radial-gradient(circle,#293a49,#101820 72%);box-shadow:0 0 24px #8ab7d520}.wheel-core b{font-size:9px;color:#d6e7f6}.wheel-core small{font-size:6px}.radial-back{bottom:-34px;border-color:#7893ad;background:#111b25;color:#c5def5}
+
+/* Sector-based tactical radial wheel — no square tiles */
+.radial-preview{width:var(--wheel-size);height:var(--wheel-size);border:0;border-radius:50%;background:transparent;box-shadow:none;backdrop-filter:none;overflow:visible}
+.radial-preview:before,.radial-preview:after{display:none}
+.radial-svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 10px 24px #000b)}
+.radial-sector{cursor:pointer;outline:none}
+.sector-shape{fill:#111923ed;stroke:#879bb0a8;stroke-width:1.6;transition:fill .14s,stroke .14s,stroke-width .14s}
+.radial-sector.outer .sector-shape{fill:#17222df2;stroke:#758ba2b8}
+.radial-sector:hover .sector-shape,.radial-sector:focus .sector-shape{fill:#344b60;stroke:#d2e8fa;stroke-width:3}
+.radial-sector.active .sector-shape{fill:#a86b24;stroke:#f2bd78;stroke-width:2.5}
+.sector-icon{font-size:27px;fill:#c4d9ec;pointer-events:none}
+.radial-sector.active .sector-icon{fill:#fff0d9}
+.sector-label{font:600 11px Inter,"Segoe UI",sans-serif;letter-spacing:.5px;fill:#d7e0e8;pointer-events:none}
+.radial-sector.active .sector-label{fill:#fff}
+.radial-center{fill:#0c131bed;stroke:#a77a4b;stroke-width:2}
+.radial-center-title{font:700 15px Inter,"Segoe UI",sans-serif;letter-spacing:1.5px;fill:#dce8f2}
+.radial-center-sub{font:9px Inter,"Segoe UI",sans-serif;letter-spacing:1.6px;fill:#93a2b1}

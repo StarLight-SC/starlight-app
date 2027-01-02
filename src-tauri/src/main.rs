@@ -801,6 +801,7 @@ fn is_star_citizen_running() -> bool {
 
 #[tauri::command]
 fn show_overlay(app: AppHandle) -> Result<(), String> {
+    if !is_star_citizen_running() { return Err("StarCitizen.exe no está ejecutándose. El overlay solo se abre dentro del juego.".into()); }
     if let Some(window) = app.get_webview_window("starlight-overlay") {
         return window.show().map_err(|error| error.to_string());
     }
@@ -841,6 +842,10 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _shortcut, event| {
             if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                if !is_star_citizen_running() {
+                    let _ = app.emit("overlay-status", serde_json::json!({ "visible": false, "message": "Atajo ignorado · esperando StarCitizen.exe" }));
+                    return;
+                }
                 if let Some(window) = app.get_webview_window("starlight-overlay") {
                     let visible = window.is_visible().unwrap_or(false);
                     let result = if visible { window.hide() } else { window.show() };

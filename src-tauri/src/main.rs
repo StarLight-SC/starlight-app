@@ -11,6 +11,7 @@ use std::{
     sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex},
     thread,
     time::{Duration, Instant},
+    process::Command,
 };
 
 #[derive(Clone, Serialize)]
@@ -780,6 +781,12 @@ fn hide_starlight_web(app: AppHandle) -> Result<(), String> {
     webview.hide().map_err(|error| format!("No se pudo ocultar la web: {error}"))
 }
 
+
+#[tauri::command]
+fn is_star_citizen_running() -> bool {
+    Command::new("tasklist").args(["/FI", "IMAGENAME eq StarCitizen.exe", "/NH"]).output().map(|output| String::from_utf8_lossy(&output.stdout).to_ascii_lowercase().contains("starcitizen.exe")).unwrap_or(false)
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
@@ -840,6 +847,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            is_star_citizen_running,
             set_log_path,
             get_monitor_status,
             get_recent_commerce_events,

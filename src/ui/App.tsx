@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { LogicalPosition, LogicalSize } from "@tauri-apps/api/dpi";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { parseCommerceLine, ACTIVITY_CATEGORIES, type ActivityCategory, type CommerceEvent } from "../domain/commerce";
@@ -21,7 +23,29 @@ const CATEGORIES = ACTIVITY_CATEGORIES.filter(item => item.value !== "sin_clasif
 
 export function App() { return new URLSearchParams(window.location.search).get("overlay") === "1" ? <OverlayWindow /> : <MainApp />; }
 function ensureOverlayWindow() { const existing = WebviewWindow.getByLabel("starlight-overlay"); if (existing) { void existing.show(); return; } new WebviewWindow("starlight-overlay", { url: "index.html?overlay=1", title: "Starlight Overlay", width: 720, height: 82, x: 300, y: 22, decorations: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, resizable: false, focus: false, shadow: false }); }
-function OverlayWindow() { return <main className="starlight-overlay-root"><div className="starlight-overlay-bar"><strong>STARLIGHT CORPORATION</strong><span>UEC —</span><span>TELEMETRÍA · ESPERANDO JUEGO</span></div></main>; }
+function OverlayWindow() {
+  const [menu, setMenu] = useState(false);
+  const [position, setPosition] = useState<"top" | "bottom" | "left" | "right">("top");
+  const [opacity, setOpacity] = useState(85);
+  useEffect(() => {
+    document.documentElement.classList.add("starlight-overlay-document");
+    document.body.classList.add("starlight-overlay-document");
+    try { const saved = JSON.parse(localStorage.getItem(OVERLAY_SETTINGS_KEY) ?? "{}"); setPosition(saved.position ?? "top"); setOpacity(saved.opacity ?? 85); } catch {}
+    return () => { document.documentElement.classList.remove("starlight-overlay-document"); document.body.classList.remove("starlight-overlay-document"); };
+  }, []);
+  useEffect(() => {
+    const current = getCurrentWindow(), vertical = position === "left" || position === "right";
+    const width = vertical ? 92 : 720, height = vertical ? 390 : 82;
+    const x = position === "left" ? 18 : position === "right" ? Math.max(0, window.screen.availWidth - width - 18) : Math.round((window.screen.availWidth - width) / 2);
+    const y = position === "top" ? 22 : position === "bottom" ? Math.max(0, window.screen.availHeight - height - 42) : Math.round((window.screen.availHeight - height) / 2);
+    void current.setSize(new LogicalSize(width, height)); void current.setPosition(new LogicalPosition(x, y)); void current.setOpacity(opacity / 100);
+    try { localStorage.setItem(OVERLAY_SETTINGS_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(OVERLAY_SETTINGS_KEY) ?? "{}"), position, opacity })); } catch {}
+  }, [position, opacity]);
+  return <main className={"starlight-overlay-root overlay-" + position}>
+    <div className="starlight-overlay-bar"><div className="overlay-brand"><b>S</b><span><strong>STARLIGHT</strong><small>CORPORATION</small></span></div><i/><span className="overlay-readout"><small>UEC</small><strong>—</strong></span><span className="overlay-readout"><small>TELEMETRÍA</small><strong>ESPERANDO JUEGO</strong></span><button type="button" className="overlay-gear" onClick={() => setMenu(value => !value)}>⚙</button></div>
+    {menu && <div className="starlight-overlay-menu"><strong>AJUSTES DEL OVERLAY</strong><span>POSICIÓN</span><div>{(["top","bottom","left","right"] as const).map(item => <button type="button" className={position === item ? "active" : ""} key={item} onClick={() => setPosition(item)}>{item === "top" ? "ARRIBA" : item === "bottom" ? "ABAJO" : item === "left" ? "IZQUIERDA" : "DERECHA"}</button>)}</div><label>OPACIDAD · {opacity}%<input type="range" min="25" max="100" step="5" value={opacity} onChange={event => setOpacity(Number(event.target.value))}/></label><button type="button" onClick={() => setMenu(false)}>CERRAR</button></div>}
+  </main>;
+}
 function MainApp() {
   const [section, setSection] = useState<Section>("dashboard");
   const [webActive, setWebActive] = useState(false);
@@ -36,6 +60,7 @@ function MainApp() {
     catch { return defaults; }
   });
   const [watching, setWatching] = useState(false);
+  const [gameDetected, setGameDetected] = useState(false);
   const [monitorMessage, setMonitorMessage] = useState("");
   const [error, setError] = useState("");
   const [telemetryPassphrase, setTelemetryPassphrase] = useState("");
@@ -74,6 +99,12 @@ function MainApp() {
 
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(events)); }, [events]);
   useEffect(() => { localStorage.setItem(OVERLAY_SETTINGS_KEY, JSON.stringify(overlaySettings)); }, [overlaySettings]);
+  useEffect(() => {
+    let active = true;
+    const check = async () => { try { const detected = await invoke<boolean>("is_star_citizen_running"); if (!active) return; setGameDetected(detected); if (detected && overlaySettings.enabled && overlaySettings.startWithGame) ensureOverlayWindow(); } catch { if (active) setGameDetected(false); } };
+    void check(); const timer = window.setInterval(check, 2500);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [overlaySettings.enabled, overlaySettings.startWithGame]);
 
   useEffect(() => {
     // Mantener la intro completamente visible durante 6 segundos desde el montaje.
@@ -475,7 +506,7 @@ function MainApp() {
       </div>
       <div className="settings-section overlay-settings-section">
         <div className="overlay-settings-heading"><div><h3>OVERLAY DE STAR CITIZEN</h3><p>Barra flotante transparente; la posición y opacidad se ajustarán desde su icono de configuración.</p></div><span className="overlay-prepared-tag">OVERLAY NATIVO</span></div>
-        <div className="overlay-settings-controls">
+        <div className="overlay-game-detection" role="status"><span className={gameDetected ? "is-detected" : "is-waiting"} /><div><strong>{gameDetected ? "StarCitizen.exe detectado" : "Esperando StarCitizen.exe"}</strong><small>{gameDetected ? "El proceso del juego está activo." : "Comprobación automática del ejecutable."}</small></div></div>\n        <div className="overlay-settings-controls">
           <label className="overlay-toggle-row"><span><strong>Activar overlay</strong><small>Mostrar u ocultar la barra flotante ahora.</small></span><input type="checkbox" checked={overlaySettings.enabled} onChange={event => { const enabled = event.target.checked; setOverlaySettings(current => ({ ...current, enabled })); if (enabled) ensureOverlayWindow(); else { const overlay = WebviewWindow.getByLabel("starlight-overlay"); if (overlay) void overlay.close(); } }} /></label>
           <label className="overlay-toggle-row"><span><strong>Iniciar con Star Citizen</strong><small>Se activará cuando detectemos StarCitizen.exe.</small></span><input type="checkbox" checked={overlaySettings.startWithGame} onChange={event => setOverlaySettings(current => ({ ...current, startWithGame: event.target.checked }))} /></label>
           <label className="overlay-field"><span>ATAJO PARA MOSTRAR / OCULTAR</span><select value={overlaySettings.hotkey} onChange={event => setOverlaySettings(current => ({ ...current, hotkey: event.target.value }))}><option>F8</option><option>F9</option><option>F10</option><option>F11</option><option>F12</option><option>Insert</option><option>Home</option></select></label>

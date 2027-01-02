@@ -110,6 +110,7 @@ state.radialWheel=state.radialWheel||{size:360,opacity:94,labels:true,visible:tr
 {id:"comms",name:"COMUNICACIONES",icon:"◌",type:"submenu",children:[{id:"comms-party",name:"Grupo",icon:"♟",type:"submenu",children:[]},{id:"emotes",name:"Emotes",icon:"☺",type:"submenu",children:[]}]}
 ]};
 state.radialWheel.x=state.radialWheel.x??50;state.radialWheel.y=state.radialWheel.y??50;
+Object.assign(state.radialWheel,{innerColor:state.radialWheel.innerColor||"#111923",outerColor:state.radialWheel.outerColor||"#17222d",selectedColor:state.radialWheel.selectedColor||"#a86b24",strokeColor:state.radialWheel.strokeColor||"#879bb0",iconColor:state.radialWheel.iconColor||"#c4d9ec",textColor:state.radialWheel.textColor||"#d7e0e8",centerColor:state.radialWheel.centerColor||"#0c131b",centerTextColor:state.radialWheel.centerTextColor||"#dce8f2"});
 let wheelPath=[],wheelSelectedId=null;
 const wheelNode=(path)=>{let a=state.radialWheel.root;for(const id of path){const n=a.find(x=>x.id===id);if(!n||n.type!=="submenu")return null;a=n.children||[];}return a;};
 const wheelFind=(id,list=state.radialWheel.root)=>{for(const n of list){if(n.id===id)return n;const f=wheelFind(id,n.children||[]);if(f)return f;}return null;};
@@ -130,6 +131,7 @@ function renderRadialPreview(){
  const root=state.radialWheel.root,selected=wheelPath.length?wheelFind(wheelPath[wheelPath.length-1]):null,outer=selected?.children||[];
  const el=document.createElement("div");el.id="radialPreview";el.className="radial-preview";
  el.style.setProperty("--wheel-size",state.radialWheel.size+"px");el.style.opacity=state.radialWheel.opacity/100;el.style.left=state.radialWheel.x+"%";el.style.top=state.radialWheel.y+"%";
+ el.style.setProperty("--wheel-inner",state.radialWheel.innerColor);el.style.setProperty("--wheel-outer",state.radialWheel.outerColor);el.style.setProperty("--wheel-selected",state.radialWheel.selectedColor);el.style.setProperty("--wheel-stroke",state.radialWheel.strokeColor);el.style.setProperty("--wheel-icon",state.radialWheel.iconColor);el.style.setProperty("--wheel-text",state.radialWheel.textColor);el.style.setProperty("--wheel-center",state.radialWheel.centerColor);el.style.setProperty("--wheel-center-text",state.radialWheel.centerTextColor);
  const NS="http://www.w3.org/2000/svg",S=(tag,attrs={})=>{const x=document.createElementNS(NS,tag);Object.entries(attrs).forEach(([k,v])=>x.setAttribute(k,String(v)));return x;};
  const svg=S("svg",{viewBox:"0 0 600 600",class:"radial-svg",role:"group","aria-label":"Rueda táctica"});
  const polar=(r,a)=>({x:300+r*Math.cos(a),y:300+r*Math.sin(a)});
@@ -155,6 +157,11 @@ $("#wheelSize").oninput=e=>{state.radialWheel.size=+e.target.value;$("#wheelSize
 $("#wheelOpacity").oninput=e=>{state.radialWheel.opacity=+e.target.value;$("#wheelOpacityValue").textContent=e.target.value+"%";persist();renderRadialPreview();};
 $("#wheelLabels").onchange=e=>{state.radialWheel.labels=e.target.checked;persist();renderRadialPreview();};
 $("#wheelPreviewVisible").onchange=e=>{state.radialWheel.visible=e.target.checked;persist();renderRadialPreview();};
+
+const wheelColorBindings={wheelInnerColor:"innerColor",wheelOuterColor:"outerColor",wheelSelectedColor:"selectedColor",wheelStrokeColor:"strokeColor",wheelIconColor:"iconColor",wheelTextColor:"textColor",wheelCenterColor:"centerColor",wheelCenterTextColor:"centerTextColor"};
+Object.entries(wheelColorBindings).forEach(([id,key])=>{const input=$("#"+id);input.value=state.radialWheel[key];input.oninput=e=>{state.radialWheel[key]=e.target.value;persist();renderRadialPreview();};});
+$("#wheelResetColors").onclick=()=>{const defaults={innerColor:"#111923",outerColor:"#17222d",selectedColor:"#a86b24",strokeColor:"#879bb0",iconColor:"#c4d9ec",textColor:"#d7e0e8",centerColor:"#0c131b",centerTextColor:"#dce8f2"};Object.assign(state.radialWheel,defaults);Object.entries(wheelColorBindings).forEach(([id,key])=>$("#"+id).value=defaults[key]);persist();renderRadialPreview();notify("Colores restablecidos.");};
+
 renderWheelEditor();renderRadialPreview();
 
 renderProfiles();render();renderSdkCatalog();

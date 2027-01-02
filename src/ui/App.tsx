@@ -29,7 +29,7 @@ async function ensureOverlayWindow() {
   try {
     const existing = await WebviewWindow.getByLabel("starlight-overlay");
     if (existing) { await existing.show(); return; }
-    const created = new WebviewWindow("starlight-overlay", { url: "index.html?overlay=1", title: "Starlight Overlay", width: 720, height: 82, x: 300, y: 22, decorations: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, resizable: false, focus: false, shadow: false });
+    const created = new WebviewWindow("starlight-overlay", { url: "/index.html?overlay=1", title: "Starlight Overlay", width: 720, height: 82, x: 300, y: 22, decorations: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, resizable: false, focus: false, shadow: false });
     await new Promise<void>((resolve, reject) => {
       created.once("tauri://created", () => resolve());
       created.once("tauri://error", event => reject(event));
@@ -117,6 +117,14 @@ function MainApp() {
 
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(events)); }, [events]);
   useEffect(() => { localStorage.setItem(OVERLAY_SETTINGS_KEY, JSON.stringify(overlaySettings)); }, [overlaySettings]);
+  useEffect(() => {
+    let active = true;
+    void invoke("set_overlay_shortcut", { shortcut: overlaySettings.hotkey }).catch(error => {
+      if (active) console.error("No se pudo registrar el atajo global del overlay:", error);
+    });
+    return () => { active = false; };
+  }, [overlaySettings.hotkey]);
+
   useEffect(() => {
     let active = true;
     const check = async () => {

@@ -144,13 +144,27 @@ function MainApp() {
         const detected = await invoke<boolean>("is_star_citizen_running");
         if (!active) return;
         setGameDetected(detected);
+        const wasDetected = previousGameDetected.current;
         previousGameDetected.current = detected;
-      } catch {
-        if (active) { setGameDetected(false); previousGameDetected.current = false; }
+        const shouldRun = overlaySettings.enabled || overlaySettings.startWithGame;
+        if (detected && shouldRun && !wasDetected) {
+          setOverlayStatus("StarCitizen.exe detectado · abriendo overlay…");
+          try { await invoke("show_overlay"); setOverlayStatus("Overlay visible · Star Citizen activo"); setOverlayError(""); }
+          catch (reason) { setOverlayStatus("Error al abrir overlay"); setOverlayError(describeOverlayError(reason)); }
+        } else if (!detected && wasDetected) {
+          try { await invoke("hide_overlay"); setOverlayStatus(shouldRun ? "Esperando StarCitizen.exe" : "Overlay cerrado"); }
+          catch (reason) { setOverlayStatus("Error al ocultar overlay"); setOverlayError(describeOverlayError(reason)); }
+        } else if (!detected && !shouldRun) {
+          setOverlayStatus("Overlay desactivado · esperando juego");
+        } else if (!detected && shouldRun) {
+          setOverlayStatus("Activado · esperando StarCitizen.exe");
+        }
+      } catch (reason) {
+        if (active) { setGameDetected(false); previousGameDetected.current = false; setOverlayStatus("No se pudo comprobar StarCitizen.exe"); setOverlayError(describeOverlayError(reason)); }
       }
     };
     void check();
-    const timer = window.setInterval(check, 2500);
+    const timer = window.setInterval(() => { void check(); }, 2500);
     return () => { active = false; window.clearInterval(timer); };
   }, [overlaySettings.enabled, overlaySettings.startWithGame]);
 
@@ -556,12 +570,12 @@ function MainApp() {
         <div className="overlay-settings-heading"><div><h3>OVERLAY DE STAR CITIZEN</h3><p>Barra flotante transparente; la posición y opacidad se ajustarán desde su icono de configuración.</p></div><span className="overlay-prepared-tag">OVERLAY NATIVO</span></div>
         <div className="overlay-game-detection" role="status"><span className={gameDetected ? "is-detected" : "is-waiting"} /><div><strong>{gameDetected ? "StarCitizen.exe detectado" : "Esperando StarCitizen.exe"}</strong><small>{gameDetected ? "El proceso del juego está activo." : "Comprobación automática del ejecutable."}</small></div></div>
         <div className="overlay-settings-controls">
-          <label className="overlay-toggle-row"><span><strong>Activar overlay</strong><small>Mostrar u ocultar la barra flotante ahora.</small></span><input type="checkbox" checked={overlaySettings.enabled} onChange={event => { const enabled = event.target.checked; setOverlaySettings(current => ({ ...current, enabled })); setOverlayError(""); if (enabled) { setOverlayStatus("Abriendo overlay…"); void ensureOverlayWindow().then(() => setOverlayStatus("Overlay visible")).catch(reason => { setOverlayStatus("Error al abrir overlay"); setOverlayError(String(reason)); }); } else { void WebviewWindow.getByLabel("starlight-overlay").then(async overlay => { if (overlay) { await overlay.hide(); setOverlayStatus("Overlay oculto"); } else setOverlayStatus("Overlay cerrado"); }).catch(reason => { setOverlayStatus("Error al ocultar overlay"); setOverlayError(String(reason)); }); } }} /></label>
-          <label className="overlay-toggle-row"><span><strong>Iniciar con Star Citizen</strong><small>De momento solo muestra el estado de detección; no abrirá ventanas automáticamente.</small></span><input type="checkbox" checked={overlaySettings.startWithGame} onChange={event => setOverlaySettings(current => ({ ...current, startWithGame: event.target.checked }))} /></label>
+          <label className="overlay-toggle-row"><span><strong>Activar overlay</strong><small>Permitir que aparezca únicamente cuando StarCitizen.exe esté ejecutándose.</small></span><input type="checkbox" checked={overlaySettings.enabled} onChange={event => { const enabled = event.target.checked; setOverlaySettings(current => ({ ...current, enabled })); setOverlayError(""); if (!enabled) { void invoke("hide_overlay").then(() => setOverlayStatus("Overlay desactivado")); } else if (gameDetected) { void invoke("show_overlay").then(() => setOverlayStatus("Overlay visible · Star Citizen activo")).catch(reason => { setOverlayStatus("Error al abrir overlay"); setOverlayError(describeOverlayError(reason)); }); } else { setOverlayStatus("Activado · esperando StarCitizen.exe"); } }} /></label>
+          <label className="overlay-toggle-row"><span><strong>Iniciar con Star Citizen</strong><small>Abrir el overlay automáticamente al detectar StarCitizen.exe.</small></span><input type="checkbox" checked={overlaySettings.startWithGame} onChange={event => setOverlaySettings(current => ({ ...current, startWithGame: event.target.checked }))} /></label>
           <label className="overlay-field"><span>ATAJO PARA MOSTRAR / OCULTAR</span><select value={overlaySettings.hotkey} onChange={event => setOverlaySettings(current => ({ ...current, hotkey: event.target.value }))}><option>F8</option><option>F9</option><option>F10</option><option>F11</option><option>F12</option><option>Insert</option><option>Home</option></select></label>
           <div className="overlay-runtime-status"><div><span className={overlayStatus === "Overlay visible" ? "status-ok" : overlayError ? "status-error" : "status-idle"} /> <strong>{overlayStatus}</strong></div><small>Atajo: {shortcutStatus}</small>{overlayError && <p>{overlayError}</p>}</div>
         </div>
-        <p className="overlay-settings-footnote">La apertura del overlay es manual. La detección del juego no crea ni reinicia ventanas.</p>
+        <p className="overlay-settings-footnote">El overlay permanece cerrado fuera del juego. La detección de StarCitizen.exe controla su apertura y cierre.</p>
       </div>
       <div className="settings-section"><h3>ACTUALIZACIONES</h3><p>La comprobación e instalación permanecerán desactivadas hasta configurar el servidor y las claves de firma.</p><UpdateNotice/></div>
       </div>

@@ -58,7 +58,7 @@ fn balance_confirms_trade(before: Option<i64>, after: Option<i64>, expected: Opt
     direction_matches && actual.unsigned_abs().abs_diff(expected as u64) <= 2
 }
 use tauri::{AppHandle, Emitter, Manager, State, WebviewBuilder, WebviewUrl};
-use tauri::LogicalPosition;
+use tauri::{LogicalPosition, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
 const DEFAULT_LOG_PATH: &str =
@@ -813,8 +813,28 @@ fn main() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(|app, _shortcut, event| {
             if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
                 if let Some(window) = app.get_webview_window("starlight-overlay") {
-                    if window.is_visible().unwrap_or(false) { let _ = window.hide(); }
-                    else { let _ = window.show(); }
+                    let visible = window.is_visible().unwrap_or(false);
+                    let result = if visible { window.hide() } else { window.show() };
+                    match result {
+                        Ok(()) => { let _ = app.emit("overlay-status", serde_json::json!({ "visible": !visible, "message": if visible { "Overlay oculto" } else { "Overlay visible" } })); }
+                        Err(error) => { let _ = app.emit("overlay-status", serde_json::json!({ "error": error.to_string(), "message": "No se pudo cambiar la visibilidad del overlay" })); }
+                    }
+                } else {
+                    let result = WebviewWindowBuilder::new(app, "starlight-overlay", WebviewUrl::App("index.html?overlay=1".into()))
+                        .title("Starlight Overlay")
+                        .inner_size(720.0, 82.0)
+                        .position(300.0, 22.0)
+                        .decorations(false)
+                        .transparent(true)
+                        .always_on_top(true)
+                        .skip_taskbar(true)
+                        .resizable(false)
+                        .focused(false)
+                        .build();
+                    match result {
+                        Ok(_) => { let _ = app.emit("overlay-status", serde_json::json!({ "visible": true, "message": "Overlay visible" })); }
+                        Err(error) => { let _ = app.emit("overlay-status", serde_json::json!({ "error": error.to_string(), "message": "No se pudo crear el overlay" })); }
+                    }
                 }
             }
         }).build())

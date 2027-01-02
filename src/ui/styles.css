@@ -969,3 +969,27 @@ td input[type="checkbox"]{accent-color:#e58b35;width:15px;height:15px;cursor:poi
   .startup-intro-kicker{font-size:11px;letter-spacing:3.2px}
   .startup-intro-status{font-size:12px;letter-spacing:2.7px}
 }
+
+
+/* Ajustes del overlay: preferencias persistentes y estado de integración */
+.overlay-settings-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.overlay-settings-heading>div>p{margin:5px 0 12px;color:#a99b8c;font-size:12px;line-height:1.5}
+.overlay-prepared-tag{display:inline-flex;align-items:center;padding:5px 8px;border:1px solid #76502c;border-radius:5px;background:#21180f;color:#e5a15e;font:700 9px ui-monospace,monospace;letter-spacing:.8px}
+.overlay-status-note{display:flex;align-items:flex-start;gap:11px;padding:13px 14px;margin:12px 0 16px;border:1px solid #594027;border-radius:7px;background:linear-gradient(110deg,#1b1712,#111214)}
+.overlay-status-dot{flex:0 0 8px;width:8px;height:8px;margin-top:4px;border-radius:50%;background:#e5a04d;box-shadow:0 0 9px #e5a04d70}
+.overlay-status-note strong,.overlay-status-note span{display:block}
+.overlay-status-note strong{color:#edb879;font-size:11px;letter-spacing:.35px}
+.overlay-status-note span{margin-top:5px;color:#b5aa9d;font-size:11px;line-height:1.5}
+.overlay-settings-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.overlay-toggle-row,.overlay-field{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 13px;border:1px solid #39302a;border-radius:7px;background:#101113}
+.overlay-toggle-row strong,.overlay-toggle-row small{display:block}
+.overlay-toggle-row strong{color:#e7dfd5;font-size:12px}
+.overlay-toggle-row small{margin-top:4px;color:#938779;font-size:10px;line-height:1.4}
+.overlay-toggle-row input{width:17px;height:17px;accent-color:#d9873d;flex:0 0 auto}
+.overlay-field{align-items:center}
+.overlay-field>span{color:#c6a17b;font-size:10px;font-weight:700;letter-spacing:.65px}
+.overlay-field select{max-width:58%;min-width:0;padding:7px 9px;border:1px solid #57412d;border-radius:5px;background:#090a0c;color:#e7dfd5;font-size:11px}
+.overlay-opacity-field>span strong{color:#f0b879;margin-left:4px}
+.overlay-opacity-field input{width:52%;accent-color:#dc8a40}
+.overlay-settings-footnote{margin:12px 0 0!important;color:#82776b!important;font-size:10px!important}
+@media(max-width:700px){.overlay-settings-controls{grid-template-columns:1fr}.overlay-settings-heading{gap:8px}.overlay-field select{max-width:62%}}

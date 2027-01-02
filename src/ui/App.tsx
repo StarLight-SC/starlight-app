@@ -29,13 +29,14 @@ async function ensureOverlayWindow() {
   try {
     const existing = await WebviewWindow.getByLabel("starlight-overlay");
     if (existing) { await existing.show(); return; }
-    const created = new WebviewWindow("starlight-overlay", { url: "/index.html?overlay=1", title: "Starlight Overlay", width: 720, height: 82, x: 300, y: 22, decorations: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, resizable: false, focus: false, shadow: false });
+    const created = new WebviewWindow("starlight-overlay", { url: "index.html?overlay=1", title: "Starlight Overlay", width: 720, height: 82, x: 300, y: 22, decorations: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, resizable: false, focus: false, shadow: false });
     await new Promise<void>((resolve, reject) => {
       created.once("tauri://created", () => resolve());
       created.once("tauri://error", event => reject(event));
     });
   } catch (error) {
     console.error("No se pudo iniciar el overlay", error);
+    throw error;
   } finally {
     overlayOpening = false;
   }
@@ -78,6 +79,9 @@ function MainApp() {
   });
   const [watching, setWatching] = useState(false);
   const [gameDetected, setGameDetected] = useState(false);
+  const [overlayStatus, setOverlayStatus] = useState("Overlay cerrado");
+  const [overlayError, setOverlayError] = useState("");
+  const [shortcutStatus, setShortcutStatus] = useState("Registrando atajo…");
   const previousGameDetected = useRef(false);
   const [monitorMessage, setMonitorMessage] = useState("");
   const [error, setError] = useState("");
@@ -119,11 +123,25 @@ function MainApp() {
   useEffect(() => { localStorage.setItem(OVERLAY_SETTINGS_KEY, JSON.stringify(overlaySettings)); }, [overlaySettings]);
   useEffect(() => {
     let active = true;
-    void invoke("set_overlay_shortcut", { shortcut: overlaySettings.hotkey }).catch(error => {
-      if (active) console.error("No se pudo registrar el atajo global del overlay:", error);
+    setShortcutStatus("Registrando " + overlaySettings.hotkey + "…");
+    void invoke("set_overlay_shortcut", { shortcut: overlaySettings.hotkey }).then(() => {
+      if (active) { setShortcutStatus(overlaySettings.hotkey + " registrado"); setOverlayError(""); }
+    }).catch(reason => {
+      if (active) { setShortcutStatus("Error al registrar " + overlaySettings.hotkey); setOverlayError(String(reason)); }
     });
     return () => { active = false; };
   }, [overlaySettings.hotkey]);
+
+  useEffect(() => {
+    let active = true;
+    let dispose: (() => void) | undefined;
+    void listen<{ visible?: boolean; message?: string; error?: string }>("overlay-status", ({ payload }) => {
+      if (!active) return;
+      if (payload.error) { setOverlayError(payload.error); setOverlayStatus("Error al mostrar el overlay"); }
+      else { setOverlayError(""); setOverlayStatus(payload.message ?? (payload.visible ? "Overlay visible" : "Overlay cerrado")); }
+    }).then(unlisten => { if (active) dispose = unlisten; else unlisten(); });
+    return () => { active = false; dispose?.(); };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -544,9 +562,10 @@ function MainApp() {
         <div className="overlay-settings-heading"><div><h3>OVERLAY DE STAR CITIZEN</h3><p>Barra flotante transparente; la posición y opacidad se ajustarán desde su icono de configuración.</p></div><span className="overlay-prepared-tag">OVERLAY NATIVO</span></div>
         <div className="overlay-game-detection" role="status"><span className={gameDetected ? "is-detected" : "is-waiting"} /><div><strong>{gameDetected ? "StarCitizen.exe detectado" : "Esperando StarCitizen.exe"}</strong><small>{gameDetected ? "El proceso del juego está activo." : "Comprobación automática del ejecutable."}</small></div></div>
         <div className="overlay-settings-controls">
-          <label className="overlay-toggle-row"><span><strong>Activar overlay</strong><small>Mostrar u ocultar la barra flotante ahora.</small></span><input type="checkbox" checked={overlaySettings.enabled} onChange={event => { const enabled = event.target.checked; setOverlaySettings(current => ({ ...current, enabled })); if (enabled) void ensureOverlayWindow(); else { void WebviewWindow.getByLabel("starlight-overlay").then(overlay => overlay?.close()); } }} /></label>
+          <label className="overlay-toggle-row"><span><strong>Activar overlay</strong><small>Mostrar u ocultar la barra flotante ahora.</small></span><input type="checkbox" checked={overlaySettings.enabled} onChange={event => { const enabled = event.target.checked; setOverlaySettings(current => ({ ...current, enabled })); setOverlayError(""); if (enabled) { setOverlayStatus("Abriendo overlay…"); void ensureOverlayWindow().then(() => setOverlayStatus("Overlay visible")).catch(reason => { setOverlayStatus("Error al abrir overlay"); setOverlayError(String(reason)); }); } else { void WebviewWindow.getByLabel("starlight-overlay").then(async overlay => { if (overlay) { await overlay.hide(); setOverlayStatus("Overlay oculto"); } else setOverlayStatus("Overlay cerrado"); }).catch(reason => { setOverlayStatus("Error al ocultar overlay"); setOverlayError(String(reason)); }); } }} /></label>
           <label className="overlay-toggle-row"><span><strong>Iniciar con Star Citizen</strong><small>De momento solo muestra el estado de detección; no abrirá ventanas automáticamente.</small></span><input type="checkbox" checked={overlaySettings.startWithGame} onChange={event => setOverlaySettings(current => ({ ...current, startWithGame: event.target.checked }))} /></label>
           <label className="overlay-field"><span>ATAJO PARA MOSTRAR / OCULTAR</span><select value={overlaySettings.hotkey} onChange={event => setOverlaySettings(current => ({ ...current, hotkey: event.target.value }))}><option>F8</option><option>F9</option><option>F10</option><option>F11</option><option>F12</option><option>Insert</option><option>Home</option></select></label>
+          <div className="overlay-runtime-status"><div><span className={overlayStatus === "Overlay visible" ? "status-ok" : overlayError ? "status-error" : "status-idle"} /> <strong>{overlayStatus}</strong></div><small>Atajo: {shortcutStatus}</small>{overlayError && <p>{overlayError}</p>}</div>
         </div>
         <p className="overlay-settings-footnote">La apertura del overlay es manual. La detección del juego no crea ni reinicia ventanas.</p>
       </div>

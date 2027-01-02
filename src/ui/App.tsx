@@ -22,25 +22,20 @@ type OverlaySettings = { enabled: boolean; startWithGame: boolean; hotkey: strin
 const CATEGORIES = ACTIVITY_CATEGORIES.filter(item => item.value !== "sin_clasificar");
 
 export function App() { return new URLSearchParams(window.location.search).get("overlay") === "1" ? <OverlayWindow /> : <MainApp />; }
-let overlayOpening = false;
 async function ensureOverlayWindow() {
-  if (overlayOpening) return;
-  overlayOpening = true;
-  try {
-    const existing = await WebviewWindow.getByLabel("starlight-overlay");
-    if (existing) { await existing.show(); return; }
-    const created = new WebviewWindow("starlight-overlay", { url: "index.html?overlay=1", title: "Starlight Overlay", width: 720, height: 82, x: 300, y: 22, decorations: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, resizable: false, focus: false, shadow: false });
-    await new Promise<void>((resolve, reject) => {
-      created.once("tauri://created", () => resolve());
-      created.once("tauri://error", event => reject(event));
-    });
-  } catch (error) {
-    console.error("No se pudo iniciar el overlay", error);
-    throw error;
-  } finally {
-    overlayOpening = false;
-  }
+  await invoke("show_overlay");
 }
+function describeOverlayError(reason: unknown): string {
+  if (typeof reason === "string") return reason;
+  if (reason && typeof reason === "object") {
+    const value = reason as { message?: unknown; error?: unknown; code?: unknown };
+    const detail = value.message ?? value.error ?? value.code;
+    if (typeof detail === "string") return detail;
+    try { return JSON.stringify(reason); } catch { return "Error desconocido al crear la ventana"; }
+  }
+  return String(reason);
+}
+
 function OverlayWindow() {
   const [menu, setMenu] = useState(false);
   const [position, setPosition] = useState<"top" | "bottom" | "left" | "right">("top");
@@ -127,7 +122,7 @@ function MainApp() {
     void invoke("set_overlay_shortcut", { shortcut: overlaySettings.hotkey }).then(() => {
       if (active) { setShortcutStatus(overlaySettings.hotkey + " registrado"); setOverlayError(""); }
     }).catch(reason => {
-      if (active) { setShortcutStatus("Error al registrar " + overlaySettings.hotkey); setOverlayError(String(reason)); }
+      if (active) { setShortcutStatus("Error al registrar " + overlaySettings.hotkey); setOverlayError(describeOverlayError(reason)); }
     });
     return () => { active = false; };
   }, [overlaySettings.hotkey]);

@@ -124,9 +124,7 @@ function MainApp() {
         const detected = await invoke<boolean>("is_star_citizen_running");
         if (!active) return;
         setGameDetected(detected);
-        const justStarted = detected && !previousGameDetected.current;
         previousGameDetected.current = detected;
-        if (justStarted && overlaySettings.enabled && overlaySettings.startWithGame) void ensureOverlayWindow();
       } catch {
         if (active) { setGameDetected(false); previousGameDetected.current = false; }
       }
@@ -538,10 +536,10 @@ function MainApp() {
         <div className="overlay-settings-heading"><div><h3>OVERLAY DE STAR CITIZEN</h3><p>Barra flotante transparente; la posición y opacidad se ajustarán desde su icono de configuración.</p></div><span className="overlay-prepared-tag">OVERLAY NATIVO</span></div>
         <div className="overlay-game-detection" role="status"><span className={gameDetected ? "is-detected" : "is-waiting"} /><div><strong>{gameDetected ? "StarCitizen.exe detectado" : "Esperando StarCitizen.exe"}</strong><small>{gameDetected ? "El proceso del juego está activo." : "Comprobación automática del ejecutable."}</small></div></div>\n        <div className="overlay-settings-controls">
           <label className="overlay-toggle-row"><span><strong>Activar overlay</strong><small>Mostrar u ocultar la barra flotante ahora.</small></span><input type="checkbox" checked={overlaySettings.enabled} onChange={event => { const enabled = event.target.checked; setOverlaySettings(current => ({ ...current, enabled })); if (enabled) void ensureOverlayWindow(); else { void WebviewWindow.getByLabel("starlight-overlay").then(overlay => overlay?.close()); } }} /></label>
-          <label className="overlay-toggle-row"><span><strong>Iniciar con Star Citizen</strong><small>Se activará cuando detectemos StarCitizen.exe.</small></span><input type="checkbox" checked={overlaySettings.startWithGame} onChange={event => setOverlaySettings(current => ({ ...current, startWithGame: event.target.checked }))} /></label>
+          <label className="overlay-toggle-row"><span><strong>Iniciar con Star Citizen</strong><small>De momento solo muestra el estado de detección; no abrirá ventanas automáticamente.</small></span><input type="checkbox" checked={overlaySettings.startWithGame} onChange={event => setOverlaySettings(current => ({ ...current, startWithGame: event.target.checked }))} /></label>
           <label className="overlay-field"><span>ATAJO PARA MOSTRAR / OCULTAR</span><select value={overlaySettings.hotkey} onChange={event => setOverlaySettings(current => ({ ...current, hotkey: event.target.value }))}><option>F8</option><option>F9</option><option>F10</option><option>F11</option><option>F12</option><option>Insert</option><option>Home</option></select></label>
         </div>
-        <p className="overlay-settings-footnote">La ventana flotante se implementará primero como barra de prueba; las lecturas se conectarán después.</p>
+        <p className="overlay-settings-footnote">La apertura del overlay es manual. La detección del juego no crea ni reinicia ventanas.</p>
       </div>
       <div className="settings-section"><h3>ACTUALIZACIONES</h3><p>La comprobación e instalación permanecerán desactivadas hasta configurar el servidor y las claves de firma.</p><UpdateNotice/></div>
       </div>

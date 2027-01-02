@@ -41,7 +41,7 @@ function OverlayWindow() {
     void current.setSize(new LogicalSize(width, height)); void current.setPosition(new LogicalPosition(x, y));
     try { localStorage.setItem(OVERLAY_SETTINGS_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(OVERLAY_SETTINGS_KEY) ?? "{}"), position, opacity })); } catch {}
   }, [position, opacity]);
-  return <main className={"starlight-overlay-root overlay-" + position}>
+  return <main className={"starlight-overlay-root overlay-" + position} style={{ opacity: opacity / 100 }}>
     <div className="starlight-overlay-bar"><div className="overlay-brand"><b>S</b><span><strong>STARLIGHT</strong><small>CORPORATION</small></span></div><i/><span className="overlay-readout"><small>UEC</small><strong>—</strong></span><span className="overlay-readout"><small>TELEMETRÍA</small><strong>ESPERANDO JUEGO</strong></span><button type="button" className="overlay-gear" onClick={() => setMenu(value => !value)}>⚙</button></div>
     {menu && <div className="starlight-overlay-menu"><strong>AJUSTES DEL OVERLAY</strong><span>POSICIÓN</span><div>{(["top","bottom","left","right"] as const).map(item => <button type="button" className={position === item ? "active" : ""} key={item} onClick={() => setPosition(item)}>{item === "top" ? "ARRIBA" : item === "bottom" ? "ABAJO" : item === "left" ? "IZQUIERDA" : "DERECHA"}</button>)}</div><label>OPACIDAD · {opacity}%<input type="range" min="25" max="100" step="5" value={opacity} onChange={event => setOpacity(Number(event.target.value))}/></label><button type="button" onClick={() => setMenu(false)}>CERRAR</button></div>}
   </main>;

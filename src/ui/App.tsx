@@ -14,6 +14,8 @@ type TrackedCommerceEvent = CommerceEvent & { capturedAt?: number; verified?: bo
 const DEFAULT_LOG_PATH = "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE\\Game.log";
 const HISTORY_KEY = "starlight.commerceHistory";
 const IMPORTED_EVENTS_KEY = "starlight.importedCommerceEvents";
+const OVERLAY_SETTINGS_KEY = "starlight.overlaySettings";
+type OverlaySettings = { enabled: boolean; startWithGame: boolean; hotkey: string; opacity: number; scale: "small" | "normal" | "large"; position: "top-left" | "top-right" | "bottom-left" | "bottom-right" };
 const CATEGORIES = ACTIVITY_CATEGORIES.filter(item => item.value !== "sin_clasificar");
 
 export function App() {
@@ -24,6 +26,11 @@ export function App() {
   const [startupClosing, setStartupClosing] = useState(false);
   const [navExpanded, setNavExpanded] = useState(false);
   const [logPath, setLogPath] = useState(DEFAULT_LOG_PATH);
+  const [overlaySettings, setOverlaySettings] = useState<OverlaySettings>(() => {
+    const defaults: OverlaySettings = { enabled: false, startWithGame: false, hotkey: "F10", opacity: 85, scale: "normal", position: "top-right" };
+    try { return { ...defaults, ...(JSON.parse(localStorage.getItem(OVERLAY_SETTINGS_KEY) ?? "{}") as Partial<OverlaySettings>) }; }
+    catch { return defaults; }
+  });
   const [watching, setWatching] = useState(false);
   const [monitorMessage, setMonitorMessage] = useState("");
   const [error, setError] = useState("");
@@ -62,6 +69,7 @@ export function App() {
   });
 
   useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(events)); }, [events]);
+  useEffect(() => { localStorage.setItem(OVERLAY_SETTINGS_KEY, JSON.stringify(overlaySettings)); }, [overlaySettings]);
 
   useEffect(() => {
     // Mantener la intro completamente visible durante 6 segundos desde el montaje.
@@ -460,6 +468,19 @@ export function App() {
           <button type="button" className="companion-secondary" onClick={copyCompanionCode}>COPIAR CÓDIGO</button>
         </div>}
         {companionPairingMessage && <p className="companion-feedback" role="status">{companionPairingMessage}</p>}
+      </div>
+      <div className="settings-section overlay-settings-section">
+        <div className="overlay-settings-heading"><div><h3>OVERLAY DE STAR CITIZEN</h3><p>Preferencias del HUD flotante de Starlight. Se guardan localmente en este equipo.</p></div><span className="overlay-prepared-tag">CONFIGURACIÓN PREPARADA</span></div>
+        <div className="overlay-status-note"><span className="overlay-status-dot" /><div><strong>Integración nativa pendiente</strong><span>Esta sección guarda el diseño y las preferencias. La ventana transparente sobre el juego y la lectura en directo todavía no están conectadas; activar esta opción no mostrará aún el overlay.</span></div></div>
+        <div className="overlay-settings-controls">
+          <label className="overlay-toggle-row"><span><strong>Activar overlay</strong><small>Preferencia para cuando esté disponible la ventana ingame.</small></span><input type="checkbox" checked={overlaySettings.enabled} onChange={event => setOverlaySettings(current => ({ ...current, enabled: event.target.checked }))} /></label>
+          <label className="overlay-toggle-row"><span><strong>Iniciar con Star Citizen</strong><small>Preparar el inicio automático al detectar el juego.</small></span><input type="checkbox" checked={overlaySettings.startWithGame} onChange={event => setOverlaySettings(current => ({ ...current, startWithGame: event.target.checked }))} /></label>
+          <label className="overlay-field"><span>ATAJO PARA MOSTRAR / OCULTAR</span><select value={overlaySettings.hotkey} onChange={event => setOverlaySettings(current => ({ ...current, hotkey: event.target.value }))}><option>F8</option><option>F9</option><option>F10</option><option>F11</option><option>F12</option><option>Insert</option><option>Home</option></select></label>
+          <label className="overlay-field"><span>POSICIÓN INICIAL</span><select value={overlaySettings.position} onChange={event => setOverlaySettings(current => ({ ...current, position: event.target.value as OverlaySettings["position"] }))}><option value="top-left">Superior izquierda</option><option value="top-right">Superior derecha</option><option value="bottom-left">Inferior izquierda</option><option value="bottom-right">Inferior derecha</option></select></label>
+          <label className="overlay-field"><span>TAMAÑO</span><select value={overlaySettings.scale} onChange={event => setOverlaySettings(current => ({ ...current, scale: event.target.value as OverlaySettings["scale"] }))}><option value="small">Pequeño</option><option value="normal">Normal</option><option value="large">Grande</option></select></label>
+          <label className="overlay-field overlay-opacity-field"><span>OPACIDAD <strong>{overlaySettings.opacity}%</strong></span><input type="range" min="25" max="100" step="5" value={overlaySettings.opacity} onChange={event => setOverlaySettings(current => ({ ...current, opacity: Number(event.target.value) }))} /></label>
+        </div>
+        <p className="overlay-settings-footnote">Los cambios se guardan automáticamente. El atajo y los parámetros visuales se aplicarán cuando se integre la ventana nativa del overlay.</p>
       </div>
       <div className="settings-section"><h3>ACTUALIZACIONES</h3><p>La comprobación e instalación permanecerán desactivadas hasta configurar el servidor y las claves de firma.</p><UpdateNotice/></div>
       </div>

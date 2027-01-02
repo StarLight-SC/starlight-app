@@ -74,3 +74,17 @@
 .radial-center{fill:#0c131bed;stroke:#a77a4b;stroke-width:2}
 .radial-center-title{font:700 15px Inter,"Segoe UI",sans-serif;letter-spacing:1.5px;fill:#dce8f2}
 .radial-center-sub{font:9px Inter,"Segoe UI",sans-serif;letter-spacing:1.6px;fill:#93a2b1}
+
+/* Radial wheel color customization */
+.wheel-color-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.color-field{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;color:#a49a8d;font-size:9px}
+.color-field input[type=color]{width:34px;height:25px;padding:2px;border:1px solid #554331;border-radius:4px;background:#11161c;cursor:pointer}
+.wheel-reset{grid-column:1/-1;width:100%;margin-top:3px}
+.sector-shape{fill:color-mix(in srgb,var(--wheel-inner) 92%,transparent);stroke:var(--wheel-stroke);stroke-opacity:.72}
+.radial-sector.outer .sector-shape{fill:color-mix(in srgb,var(--wheel-outer) 94%,transparent);stroke:var(--wheel-stroke);stroke-opacity:.78}
+.radial-sector.active .sector-shape{fill:var(--wheel-selected);stroke:var(--wheel-icon);stroke-width:2.5}
+.sector-icon{fill:var(--wheel-icon)}
+.sector-label{fill:var(--wheel-text)}
+.radial-center{fill:color-mix(in srgb,var(--wheel-center) 94%,transparent);stroke:var(--wheel-stroke)}
+.radial-center-title{fill:var(--wheel-center-text)}
+.radial-center-sub{fill:var(--wheel-text)}

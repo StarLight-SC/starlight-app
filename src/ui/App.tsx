@@ -73,6 +73,7 @@ function MainApp() {
   });
   const [watching, setWatching] = useState(false);
   const [gameDetected, setGameDetected] = useState(false);
+  const overlayAutoOpened = useRef(false);
   const [overlayStatus, setOverlayStatus] = useState("Overlay cerrado");
   const [overlayError, setOverlayError] = useState("");
   const [shortcutStatus, setShortcutStatus] = useState("Registrando atajo…");
@@ -147,11 +148,13 @@ function MainApp() {
         const wasDetected = previousGameDetected.current;
         previousGameDetected.current = detected;
         const shouldRun = overlaySettings.enabled || overlaySettings.startWithGame;
-        if (detected && shouldRun && !wasDetected) {
+        if (detected && shouldRun && !overlayAutoOpened.current) {
+          overlayAutoOpened.current = true;
           setOverlayStatus("StarCitizen.exe detectado · abriendo overlay…");
           try { await invoke("show_overlay"); setOverlayStatus("Overlay visible · Star Citizen activo"); setOverlayError(""); }
-          catch (reason) { setOverlayStatus("Error al abrir overlay"); setOverlayError(describeOverlayError(reason)); }
+          catch (reason) { overlayAutoOpened.current = false; setOverlayStatus("Error al abrir overlay"); setOverlayError(describeOverlayError(reason)); }
         } else if (!detected && wasDetected) {
+          overlayAutoOpened.current = false;
           try { await invoke("hide_overlay"); setOverlayStatus(shouldRun ? "Esperando StarCitizen.exe" : "Overlay cerrado"); }
           catch (reason) { setOverlayStatus("Error al ocultar overlay"); setOverlayError(describeOverlayError(reason)); }
         } else if (!detected && !shouldRun) {
@@ -570,7 +573,7 @@ function MainApp() {
         <div className="overlay-settings-heading"><div><h3>OVERLAY DE STAR CITIZEN</h3><p>Barra flotante transparente; la posición y opacidad se ajustarán desde su icono de configuración.</p></div><span className="overlay-prepared-tag">OVERLAY NATIVO</span></div>
         <div className="overlay-game-detection" role="status"><span className={gameDetected ? "is-detected" : "is-waiting"} /><div><strong>{gameDetected ? "StarCitizen.exe detectado" : "Esperando StarCitizen.exe"}</strong><small>{gameDetected ? "El proceso del juego está activo." : "Comprobación automática del ejecutable."}</small></div></div>
         <div className="overlay-settings-controls">
-          <label className="overlay-toggle-row"><span><strong>Activar overlay</strong><small>Permitir que aparezca únicamente cuando StarCitizen.exe esté ejecutándose.</small></span><input type="checkbox" checked={overlaySettings.enabled} onChange={event => { const enabled = event.target.checked; setOverlaySettings(current => ({ ...current, enabled })); setOverlayError(""); if (!enabled) { void invoke("hide_overlay").then(() => setOverlayStatus("Overlay desactivado")); } else if (gameDetected) { void invoke("show_overlay").then(() => setOverlayStatus("Overlay visible · Star Citizen activo")).catch(reason => { setOverlayStatus("Error al abrir overlay"); setOverlayError(describeOverlayError(reason)); }); } else { setOverlayStatus("Activado · esperando StarCitizen.exe"); } }} /></label>
+          <label className="overlay-toggle-row"><span><strong>Activar overlay</strong><small>Permitir que aparezca únicamente cuando StarCitizen.exe esté ejecutándose.</small></span><input type="checkbox" checked={overlaySettings.enabled} onChange={event => { const enabled = event.target.checked; setOverlaySettings(current => ({ ...current, enabled })); setOverlayError(""); if (!enabled) { overlayAutoOpened.current = false; void invoke("hide_overlay").then(() => setOverlayStatus("Overlay desactivado")); } else if (gameDetected) { overlayAutoOpened.current = true; void invoke("show_overlay").then(() => setOverlayStatus("Overlay visible · Star Citizen activo")).catch(reason => { overlayAutoOpened.current = false; setOverlayStatus("Error al abrir overlay"); setOverlayError(describeOverlayError(reason)); }); } else { setOverlayStatus("Activado · esperando StarCitizen.exe"); } }} /></label>
           <label className="overlay-toggle-row"><span><strong>Iniciar con Star Citizen</strong><small>Abrir el overlay automáticamente al detectar StarCitizen.exe.</small></span><input type="checkbox" checked={overlaySettings.startWithGame} onChange={event => setOverlaySettings(current => ({ ...current, startWithGame: event.target.checked }))} /></label>
           <label className="overlay-field"><span>ATAJO PARA MOSTRAR / OCULTAR</span><select value={overlaySettings.hotkey} onChange={event => setOverlaySettings(current => ({ ...current, hotkey: event.target.value }))}><option>F8</option><option>F9</option><option>F10</option><option>F11</option><option>F12</option><option>Insert</option><option>Home</option></select></label>
           <div className="overlay-runtime-status"><div><span className={overlayStatus === "Overlay visible" ? "status-ok" : overlayError ? "status-error" : "status-idle"} /> <strong>{overlayStatus}</strong></div><small>Atajo: {shortcutStatus}</small>{overlayError && <p>{overlayError}</p>}</div>

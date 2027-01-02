@@ -21,9 +21,6 @@ type OverlaySettings = { enabled: boolean; startWithGame: boolean; hotkey: strin
 const CATEGORIES = ACTIVITY_CATEGORIES.filter(item => item.value !== "sin_clasificar");
 
 export function App() { return new URLSearchParams(window.location.search).get("overlay") === "1" ? <OverlayWindow /> : <MainApp />; }
-async function ensureOverlayWindow() {
-  await invoke("show_overlay");
-}
 function describeOverlayError(reason: unknown): string {
   if (typeof reason === "string") return reason;
   if (reason && typeof reason === "object") {

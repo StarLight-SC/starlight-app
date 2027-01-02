@@ -84,7 +84,22 @@ $("#sdkSearch").addEventListener("input",renderSdkCatalog);
 $("#sdkCategory").addEventListener("change",()=>{renderSdkCatalog();});
 $("#addSdkField").onclick=()=>{const f=sdkFields.find(x=>x.id===selectedSdkField);if(!f)return notify("Selecciona un indicador del catálogo.");addSdkFieldToWidget(f);};
 $("#addSdkCategory").onclick=addSdkCategoryPanel;
-$("#moduleList").addEventListener("click",e=>{const b=e.target.closest("[data-pick]");if(b){state.selected=b.dataset.pick;render();}});$("#moduleList").addEventListener("change",e=>{const id=e.target.dataset.visible;if(id){state.widgets.find(w=>w.id===id).visible=e.target.checked;persist();renderCanvas();}});
+$("#moduleList").addEventListener("click",e=>{
+ const del=e.target.closest("[data-delete-module]");
+ if(del){
+  e.preventDefault();e.stopPropagation();
+  const id=del.dataset.deleteModule;
+  const widget=state.widgets.find(w=>w.id===id);
+  if(!widget)return;
+  if(!confirm("¿Eliminar la sección "+widget.name+" y quitarla del diseño?"))return;
+  state.widgets=state.widgets.filter(w=>w.id!==id);
+  if(state.selected===id)state.selected=state.widgets[0]?.id||null;
+  persist();render();notify("Sección eliminada.");
+  return;
+ }
+ const b=e.target.closest("[data-pick]");
+ if(b){state.selected=b.dataset.pick;render();}
+});$("#moduleList").addEventListener("change",e=>{const id=e.target.dataset.visible;if(id){state.widgets.find(w=>w.id===id).visible=e.target.checked;persist();renderCanvas();}});
 $("#backgroundThumbs").addEventListener("click",e=>{const rm=e.target.closest("[data-remove-bg]");if(rm){const i=+rm.dataset.removeBg;state.backgrounds.splice(i,1);state.activeBg=state.activeBg===i?-1:state.activeBg>i?state.activeBg-1:state.activeBg;persist();render();return;}const b=e.target.closest("[data-bg]");if(b){state.activeBg=+b.dataset.bg;persist();renderCanvas();renderBackgrounds();}});
 $("#bgUpload").onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>3*1024*1024){notify("La captura supera 3 MB. Reduce su tamaño.");return;}const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)});state.backgrounds.push({name:f.name,data});state.activeBg=state.backgrounds.length-1;persist();render();e.target.value="";};
 $("#clearBg").onclick=()=>{state.activeBg=-1;persist();renderCanvas();renderBackgrounds();};

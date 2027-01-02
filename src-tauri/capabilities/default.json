@@ -3,10 +3,12 @@
   "identifier": "default",
   "description": "Default capability for Starlight Companion",
   "windows": [
-    "main"
+    "main",
+    "starlight-overlay"
   ],
   "permissions": [
     "core:default",
+    "global-shortcut:default",
     "dialog:allow-open",
     "opener:allow-open-url"
   ]

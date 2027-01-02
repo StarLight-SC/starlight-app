@@ -805,19 +805,7 @@ fn show_overlay(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("starlight-overlay") {
         return window.show().map_err(|error| error.to_string());
     }
-    WebviewWindowBuilder::new(&app, "starlight-overlay", WebviewUrl::App("index.html?overlay=1".into()))
-        .title("Starlight Overlay")
-        .inner_size(720.0, 82.0)
-        .position(300.0, 22.0)
-        .decorations(false)
-        .transparent(true)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .resizable(false)
-        .focused(false)
-        .build()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+    Err("La ventana del overlay no se inicializó al arrancar Starlight.".into())
 }
 
 #[tauri::command]
@@ -854,21 +842,7 @@ fn main() {
                         Err(error) => { let _ = app.emit("overlay-status", serde_json::json!({ "error": error.to_string(), "message": "No se pudo cambiar la visibilidad del overlay" })); }
                     }
                 } else {
-                    let result = WebviewWindowBuilder::new(app, "starlight-overlay", WebviewUrl::App("index.html?overlay=1".into()))
-                        .title("Starlight Overlay")
-                        .inner_size(720.0, 82.0)
-                        .position(300.0, 22.0)
-                        .decorations(false)
-                        .transparent(true)
-                        .always_on_top(true)
-                        .skip_taskbar(true)
-                        .resizable(false)
-                        .focused(false)
-                        .build();
-                    match result {
-                        Ok(_) => { let _ = app.emit("overlay-status", serde_json::json!({ "visible": true, "message": "Overlay visible" })); }
-                        Err(error) => { let _ = app.emit("overlay-status", serde_json::json!({ "error": error.to_string(), "message": "No se pudo crear el overlay" })); }
-                    }
+                    let _ = app.emit("overlay-status", serde_json::json!({ "error": "La ventana del overlay no está inicializada.", "message": "Overlay no preparado" }));
                 }
             }
         }).build())
@@ -879,6 +853,19 @@ fn main() {
             path: Arc::new(Mutex::new(PathBuf::from(DEFAULT_LOG_PATH))),
         })
         .setup(|app| {
+            WebviewWindowBuilder::new(app, "starlight-overlay", WebviewUrl::App("index.html".into()))
+                .title("Starlight Overlay")
+                .inner_size(720.0, 82.0)
+                .position(300.0, 22.0)
+                .decorations(false)
+                .transparent(true)
+                .no_redirection_bitmap(true)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .focused(false)
+                .visible(false)
+                .build()?;
             let main_window = app.get_window("main")
                 .ok_or("No se encontró la ventana principal")?;
             let scale = main_window.scale_factor()?;

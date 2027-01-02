@@ -20,7 +20,7 @@ const OVERLAY_SETTINGS_KEY = "starlight.overlaySettings";
 type OverlaySettings = { enabled: boolean; startWithGame: boolean; hotkey: string; opacity: number; position: "top" | "bottom" | "left" | "right" };
 const CATEGORIES = ACTIVITY_CATEGORIES.filter(item => item.value !== "sin_clasificar");
 
-export function App() { return new URLSearchParams(window.location.search).get("overlay") === "1" ? <OverlayWindow /> : <MainApp />; }
+export function App() { return getCurrentWindow().label === "starlight-overlay" ? <OverlayWindow /> : <MainApp />; }
 function describeOverlayError(reason: unknown): string {
   if (typeof reason === "string") return reason;
   if (reason && typeof reason === "object") {
